@@ -4,14 +4,15 @@
 from __future__ import annotations
 
 import json
+import timeit
 from typing import Any
 
 import frappe
+from erpnext.stock.doctype.uom_category.uom_category import UOMCategory
 from frappe import _
 from frappe.model.meta import get_parent_dt
 from frappe.model.rename_doc import get_link_fields
-
-qb = frappe.qb
+from frappe.query_builder.functions import Count
 
 
 def transactional_uom_link_parent(parent_dt: str) -> bool:
@@ -75,21 +76,14 @@ def validated_categories_argument(categories) -> list[str]:
 	return validated
 
 
-def unused_uom_names(validated_categories: list[str]) -> list[str]:
-	cat_names = conversion_uoms_for_categories(validated_categories)
-	txn_used = transactional_uom_refs(cat_names)
-	cross_used = conversion_uoms_outside_categories(validated_categories, cat_names)
-	return sorted(cat_names - txn_used - cross_used)
-
-
 def conversion_uoms_for_categories(categories: list[str]) -> set[str]:
-	ucf = qb.DocType("UOM Conversion Factor")
+	ucf = frappe.qb.DocType("UOM Conversion Factor")
 	fr = getattr(ucf, "from_uom")
 	to = getattr(ucf, "to_uom")
 	wc = ucf.category == categories[0] if len(categories) == 1 else ucf.category.isin(categories)
 
-	q1 = qb.from_(ucf).select(fr.as_("n")).where(wc & fr.isnotnull() & (fr != ""))
-	q2 = qb.from_(ucf).select(to.as_("n")).where(wc & to.isnotnull() & (to != ""))
+	q1 = frappe.qb.from_(ucf).select(fr.as_("n")).where(wc & fr.isnotnull() & (fr != ""))
+	q2 = frappe.qb.from_(ucf).select(to.as_("n")).where(wc & to.isnotnull() & (to != ""))
 	rows_raw = q1.union(q2).run(pluck=True)
 	return {x for x in rows_raw if x}
 
@@ -100,9 +94,9 @@ def conversion_uoms_outside_categories(
 	if not limit_to:
 		return set()
 
-	ucf = qb.DocType("UOM Conversion Factor")
+	ucf = frappe.qb.DocType("UOM Conversion Factor")
 	fr, to = getattr(ucf, "from_uom"), getattr(ucf, "to_uom")
-	q = qb.from_(ucf).select(fr, to).where(~ucf.category.isin(exclude_categories))
+	q = frappe.qb.from_(ucf).select(fr, to).where(~ucf.category.isin(exclude_categories))
 
 	out = set()
 	for a, b in q.run(as_dict=False):
@@ -113,23 +107,153 @@ def conversion_uoms_outside_categories(
 	return out
 
 
-def transactional_uom_refs(cat_names: set[str]) -> set[str]:
+def empty_usage_counts(cat_names: set[str]) -> dict[str, dict[str, Any]]:
+	return {uom: {"total": 0, "by_doctype": {}} for uom in cat_names}
+
+
+def scan_transactional_uom_usage(
+	cat_names: set[str],
+	*,
+	category_name: str,
+	phase: str = "scan",
+) -> dict[str, dict[str, Any]]:
 	if not cat_names:
-		return set()
+		return {}
 
 	lnames = list(cat_names)
-	out = set()
-	for parent_dt, fieldname in collect_transactional_item_uom_link_branches():
+	branches = collect_transactional_item_uom_link_branches()
+	total = len(branches)
+	usage = empty_usage_counts(cat_names)
+	last_eta = 0.0
+
+	for idx, (parent_dt, fieldname) in enumerate(branches, start=1):
+		start = timeit.default_timer()
+		branch_key = f"{parent_dt}.{fieldname}"
 		try:
-			T = qb.DocType(parent_dt)
+			T = frappe.qb.DocType(parent_dt)
 			col = getattr(T, fieldname)
 		except AttributeError:
+			processing_time = timeit.default_timer() - start
+			last_eta = update_scan_eta(last_eta, idx, total, processing_time)
+			publish_uom_curation_progress(category_name, phase, idx, total, last_eta)
 			continue
-		q = qb.from_(T).select(col).distinct().where(col.isin(lnames))
-		for v in q.run(pluck=True):
-			if v:
-				out.add(v)
-	return out
+
+		q = frappe.qb.from_(T).select(col, Count("*").as_("n")).where(col.isin(lnames)).groupby(col)
+		for uom, count in q.run(as_dict=False):
+			if not uom or uom not in usage:
+				continue
+			row_count = int(count)
+			if row_count <= 0:
+				continue
+			usage[uom]["total"] += row_count
+			usage[uom]["by_doctype"][branch_key] = row_count
+
+		processing_time = timeit.default_timer() - start
+		last_eta = update_scan_eta(last_eta, idx, total, processing_time)
+		publish_uom_curation_progress(category_name, phase, idx, total, last_eta)
+
+	return usage
+
+
+def update_scan_eta(last_eta: float, current: int, total: int, processing_time: float) -> float:
+	remaining = total - current
+	eta = processing_time * remaining
+	if not last_eta or eta < last_eta:
+		return eta
+	return last_eta
+
+
+def publish_uom_curation_progress(
+	category_name: str,
+	phase: str,
+	current: int,
+	total: int,
+	eta: float,
+	**extra: Any,
+) -> None:
+	payload = {
+		"category": category_name,
+		"phase": phase,
+		"current": current,
+		"total": total,
+		"eta": eta,
+		**extra,
+	}
+	frappe.publish_realtime("uom_curation_progress", payload, user=frappe.session.user)
+
+
+def unused_uom_names(
+	validated_categories: list[str],
+	usage_counts: dict[str, dict[str, Any]],
+) -> list[str]:
+	cat_names = conversion_uoms_for_categories(validated_categories)
+	cross_used = conversion_uoms_outside_categories(validated_categories, cat_names)
+	unused = []
+	for uom in sorted(cat_names):
+		if uom in cross_used:
+			continue
+		if usage_counts.get(uom, {}).get("total", 0) > 0:
+			continue
+		unused.append(uom)
+	return unused
+
+
+def build_overview_rows(
+	category_name: str,
+	usage_counts: dict[str, dict[str, Any]],
+) -> list[dict[str, Any]]:
+	cat_set = set(usage_counts.keys()) or conversion_uoms_for_categories([category_name])
+	if not cat_set:
+		return []
+
+	refs_other_cat = conversion_uoms_outside_categories([category_name], cat_set)
+
+	U = frappe.qb.DocType("UOM")
+	masters = (
+		frappe.qb.from_(U)
+		.select(U.name, U.uom_name, U.enabled)
+		.where(U.name.isin(list(cat_set)))
+		.run(as_dict=True)
+	)
+
+	masters.sort(key=lambda r: ((r.uom_name or "").lower(), (r.name or "").lower()))
+
+	rows = []
+	for master in masters:
+		counts = usage_counts.get(master.name, {"total": 0, "by_doctype": {}})
+		rows.append(
+			{
+				"uom": master.name,
+				"uom_label": master.uom_name,
+				"uom_enabled": master.enabled,
+				"ref_other_uom_category": 1 if master.name in refs_other_cat else 0,
+				"transactional_usage_count": counts.get("total", 0),
+				"transactional_usage_by_doctype": counts.get("by_doctype", {}),
+			}
+		)
+	return rows
+
+
+def cache_uom_category_overview(category_name: str, rows: list[dict[str, Any]]) -> dict[str, Any]:
+	payload = {
+		"rows": rows,
+		"category": category_name,
+		"scanned_at": frappe.utils.now(),
+	}
+	frappe.cache.set_value(
+		f"uom_curation_scan:{category_name}",
+		payload,
+		expires_in_sec=86400,
+	)
+	return payload
+
+
+def get_cached_uom_category_overview_payload(category_name: str) -> dict[str, Any] | None:
+	return frappe.cache.get_value(f"uom_curation_scan:{category_name}")
+
+
+def clear_uom_category_overview_cache(category_name: str) -> None:
+	frappe.cache.delete_value(f"uom_curation_scan:{category_name}")
 
 
 def enforce_uom_curation_roles() -> None:
@@ -139,103 +263,184 @@ def enforce_uom_curation_roles() -> None:
 		frappe.throw(_("Insufficient permission for UOM category curation."), frappe.PermissionError)
 
 
-@frappe.whitelist()
-def get_uom_category_overview(category_name: str) -> dict[str, Any]:
+def validate_uom_curation_access(category_name: str) -> None:
 	enforce_uom_curation_roles()
 	frappe.has_permission("UOM", "write", throw=True)
-
 	if not category_name or not frappe.db.exists("UOM Category", category_name):
 		frappe.throw(_("UOM Category not found."), title=_("Invalid category"))
 
-	cat_set = conversion_uoms_for_categories([category_name])
-	if not cat_set:
-		return {"rows": [], "category": category_name}
 
-	txn_used = transactional_uom_refs(cat_set)
-	refs_other_cat = conversion_uoms_outside_categories([category_name], cat_set)
+def enqueue_uom_curation_doc_method(doc, method: str) -> None:
+	if frappe.flags.in_test:
+		getattr(doc, method)()
+		return
 
-	U = qb.DocType("UOM")
-	masters = (
-		qb.from_(U)
-		.select(U.name, U.uom_name, U.enabled)
-		.where(U.name.isin(list(cat_set)))
-		.run(as_dict=True)
+	frappe.enqueue_doc(
+		doc.doctype,
+		doc.name,
+		method,
+		queue="long",
+		timeout=3600,
 	)
 
-	masters.sort(key=lambda r: ((r.uom_name or "").lower(), (r.name or "").lower()))
-
-	rows = [
-		{
-			"uom": m.name,
-			"uom_label": m.uom_name,
-			"uom_enabled": m.enabled,
-			"ref_other_uom_category": 1 if m.name in refs_other_cat else 0,
-			"in_item_or_submittable": 1 if m.name in txn_used else 0,
-		}
-		for m in masters
-	]
-	return {"rows": rows, "category": category_name}
-
 
 @frappe.whitelist()
-def disable_unused_uoms_for_categories(categories) -> dict[str, Any]:
-	enforce_uom_curation_roles()
-	frappe.has_permission("UOM", "write", throw=True)
-
-	validated = validated_categories_argument(categories)
-	names_found = unused_uom_names(validated)
-	if not names_found:
-		return {"disabled": [], "count": 0, "categories": validated}
-
-	to_disable = frappe.get_all(
-		"UOM",
-		filters={"name": ("in", names_found), "enabled": 1},
-		pluck="name",
-	)
-
-	if not to_disable:
-		return {"disabled": [], "count": 0, "categories": validated}
-
-	U = qb.DocType("UOM")
-	(qb.update(U).set(U.enabled, 0).where(U.name.isin(to_disable)).run())
-
-	return {"disabled": to_disable, "count": len(to_disable), "categories": validated}
+def get_cached_uom_category_overview(category_name: str) -> dict[str, Any]:
+	validate_uom_curation_access(category_name)
+	cached = get_cached_uom_category_overview_payload(category_name)
+	if cached:
+		return cached
+	return {"rows": [], "category": category_name}
 
 
-@frappe.whitelist()
-def disable_unused_uoms_for_this_category(category_name: str) -> dict[str, Any]:
-	if not category_name or not isinstance(category_name, str):
-		frappe.throw(_("UOM Category name is required."))
-	return disable_unused_uoms_for_categories([category_name])
+class InventoryToolsUOMCategory(UOMCategory):
+	@frappe.whitelist()
+	def start_uom_usage_scan(self) -> dict[str, Any]:
+		validate_uom_curation_access(self.name)
+		clear_uom_category_overview_cache(self.name)
+		enqueue_uom_curation_doc_method(self, "run_uom_usage_scan")
+		return {"queued": True, "category": self.name}
 
+	def run_uom_usage_scan(self) -> None:
+		cat_set = conversion_uoms_for_categories([self.name])
+		if not cat_set:
+			payload = cache_uom_category_overview(self.name, [])
+			publish_uom_curation_progress(
+				self.name,
+				"scan",
+				0,
+				0,
+				0,
+				rows=payload["rows"],
+				complete=1,
+			)
+			return
 
-@frappe.whitelist()
-def enable_unused_uoms_for_categories(categories) -> dict[str, Any]:
-	enforce_uom_curation_roles()
-	frappe.has_permission("UOM", "write", throw=True)
+		usage_counts = scan_transactional_uom_usage(
+			cat_set,
+			category_name=self.name,
+			phase="scan",
+		)
+		rows = build_overview_rows(self.name, usage_counts)
+		payload = cache_uom_category_overview(self.name, rows)
+		branches = collect_transactional_item_uom_link_branches()
+		publish_uom_curation_progress(
+			self.name,
+			"scan",
+			len(branches),
+			len(branches),
+			0,
+			rows=payload["rows"],
+			complete=1,
+		)
+		frappe.db.commit()  # nosemgrep: frappe-manual-commit
 
-	validated = validated_categories_argument(categories)
-	names_found = unused_uom_names(validated)
+	@frappe.whitelist()
+	def start_disable_unused_uoms(self) -> dict[str, Any]:
+		validate_uom_curation_access(self.name)
+		clear_uom_category_overview_cache(self.name)
+		enqueue_uom_curation_doc_method(self, "run_disable_unused_uoms")
+		return {"queued": True, "category": self.name}
 
-	if not names_found:
-		return {"enabled": [], "count": 0, "categories": validated}
+	def run_disable_unused_uoms(self) -> None:
+		cat_set = conversion_uoms_for_categories([self.name])
+		if not cat_set:
+			publish_uom_curation_progress(
+				self.name,
+				"disable",
+				0,
+				0,
+				0,
+				disabled=[],
+				count=0,
+				complete=1,
+			)
+			return
 
-	to_enable = frappe.get_all(
-		"UOM",
-		filters={"name": ("in", names_found), "enabled": 0},
-		pluck="name",
-	)
-	if not to_enable:
-		return {"enabled": [], "count": 0, "categories": validated}
+		usage_counts = scan_transactional_uom_usage(
+			cat_set,
+			category_name=self.name,
+			phase="disable",
+		)
+		names_found = unused_uom_names([self.name], usage_counts)
+		to_disable = []
+		if names_found:
+			to_disable = frappe.get_all(
+				"UOM",
+				filters={"name": ("in", names_found), "enabled": 1},
+				pluck="name",
+			)
+			if to_disable:
+				U = frappe.qb.DocType("UOM")
+				(frappe.qb.update(U).set(U.enabled, 0).where(U.name.isin(to_disable)).run())
 
-	U = qb.DocType("UOM")
-	(qb.update(U).set(U.enabled, 1).where(U.name.isin(to_enable)).run())
+		rows = build_overview_rows(self.name, usage_counts)
+		payload = cache_uom_category_overview(self.name, rows)
+		branches = collect_transactional_item_uom_link_branches()
+		publish_uom_curation_progress(
+			self.name,
+			"disable",
+			len(branches),
+			len(branches),
+			0,
+			rows=payload["rows"],
+			disabled=to_disable,
+			count=len(to_disable),
+			complete=1,
+		)
+		frappe.db.commit()  # nosemgrep: frappe-manual-commit
 
-	return {"enabled": to_enable, "count": len(to_enable), "categories": validated}
+	@frappe.whitelist()
+	def start_enable_unused_uoms(self) -> dict[str, Any]:
+		validate_uom_curation_access(self.name)
+		clear_uom_category_overview_cache(self.name)
+		enqueue_uom_curation_doc_method(self, "run_enable_unused_uoms")
+		return {"queued": True, "category": self.name}
 
+	def run_enable_unused_uoms(self) -> None:
+		cat_set = conversion_uoms_for_categories([self.name])
+		if not cat_set:
+			publish_uom_curation_progress(
+				self.name,
+				"enable",
+				0,
+				0,
+				0,
+				enabled=[],
+				count=0,
+				complete=1,
+			)
+			return
 
-@frappe.whitelist()
-def enable_unused_uoms_for_this_category(category_name: str) -> dict[str, Any]:
-	if not category_name or not isinstance(category_name, str):
-		frappe.throw(_("UOM Category name is required."))
-	return enable_unused_uoms_for_categories([category_name])
+		usage_counts = scan_transactional_uom_usage(
+			cat_set,
+			category_name=self.name,
+			phase="enable",
+		)
+		names_found = unused_uom_names([self.name], usage_counts)
+		to_enable = []
+		if names_found:
+			to_enable = frappe.get_all(
+				"UOM",
+				filters={"name": ("in", names_found), "enabled": 0},
+				pluck="name",
+			)
+			if to_enable:
+				U = frappe.qb.DocType("UOM")
+				(frappe.qb.update(U).set(U.enabled, 1).where(U.name.isin(to_enable)).run())
+
+		rows = build_overview_rows(self.name, usage_counts)
+		payload = cache_uom_category_overview(self.name, rows)
+		branches = collect_transactional_item_uom_link_branches()
+		publish_uom_curation_progress(
+			self.name,
+			"enable",
+			len(branches),
+			len(branches),
+			0,
+			rows=payload["rows"],
+			enabled=to_enable,
+			count=len(to_enable),
+			complete=1,
+		)
+		frappe.db.commit()  # nosemgrep: frappe-manual-commit

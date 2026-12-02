@@ -1,0 +1,34 @@
+{
+  "custom_fields": [
+    {
+      "allow_on_submit": 1,
+      "dt": "Shipment",
+      "fieldname": "delivery_note",
+      "fieldtype": "Link",
+      "in_global_search": 1,
+      "insert_before": "shipment_delivery_note",
+      "label": "Delivery Note",
+      "module": "Inventory Tools",
+      "name": "Shipment-delivery_note",
+      "no_copy": 1,
+      "options": "Delivery Note",
+      "read_only": 1
+    },
+    {
+      "allow_on_submit": 1,
+      "default": "0",
+      "dt": "Shipment",
+      "fieldname": "reserve_stock_on_submit",
+      "fieldtype": "Check",
+      "hidden": 1,
+      "insert_after": "delivery_note",
+      "label": "Reserve Stock On Submit",
+      "module": "Inventory Tools",
+      "name": "Shipment-reserve_stock_on_submit",
+      "no_copy": 1
+    }
+  ],
+  "doctype": "Shipment",
+  "property_setters": [],
+  "sync_on_migrate": 1
+}

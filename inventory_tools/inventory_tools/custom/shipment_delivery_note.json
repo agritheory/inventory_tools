@@ -1,0 +1,97 @@
+{
+  "custom_fields": [
+    {
+      "dt": "Shipment Delivery Note",
+      "fieldname": "against_sales_order",
+      "fieldtype": "Link",
+      "in_list_view": 1,
+      "insert_after": "delivery_note",
+      "label": "Sales Order",
+      "module": "Inventory Tools",
+      "name": "Shipment Delivery Note-against_sales_order",
+      "no_copy": 1,
+      "options": "Sales Order",
+      "read_only": 1
+    },
+    {
+      "dt": "Shipment Delivery Note",
+      "fieldname": "so_detail",
+      "fieldtype": "Data",
+      "hidden": 1,
+      "insert_after": "against_sales_order",
+      "label": "Sales Order Item",
+      "module": "Inventory Tools",
+      "name": "Shipment Delivery Note-so_detail",
+      "no_copy": 1,
+      "read_only": 1
+    },
+    {
+      "columns": 2,
+      "dt": "Shipment Delivery Note",
+      "fieldname": "item_code",
+      "fieldtype": "Link",
+      "in_list_view": 1,
+      "insert_after": "so_detail",
+      "label": "Item",
+      "module": "Inventory Tools",
+      "name": "Shipment Delivery Note-item_code",
+      "no_copy": 1,
+      "options": "Item",
+      "read_only": 1
+    },
+    {
+      "columns": 2,
+      "dt": "Shipment Delivery Note",
+      "fieldname": "item_name",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "insert_after": "item_code",
+      "label": "Item Name",
+      "module": "Inventory Tools",
+      "name": "Shipment Delivery Note-item_name",
+      "no_copy": 1,
+      "read_only": 1
+    },
+    {
+      "columns": 1,
+      "dt": "Shipment Delivery Note",
+      "fieldname": "qty",
+      "fieldtype": "Float",
+      "in_list_view": 1,
+      "insert_after": "item_name",
+      "label": "Qty",
+      "module": "Inventory Tools",
+      "name": "Shipment Delivery Note-qty",
+      "no_copy": 1,
+      "read_only": 1
+    },
+    {
+      "dt": "Shipment Delivery Note",
+      "fieldname": "stock_uom",
+      "fieldtype": "Link",
+      "hidden": 1,
+      "insert_after": "qty",
+      "label": "UOM",
+      "module": "Inventory Tools",
+      "name": "Shipment Delivery Note-stock_uom",
+      "no_copy": 1,
+      "options": "UOM",
+      "read_only": 1
+    },
+    {
+      "dt": "Shipment Delivery Note",
+      "fieldname": "dn_detail",
+      "fieldtype": "Data",
+      "hidden": 1,
+      "insert_after": "stock_uom",
+      "label": "Delivery Note Item",
+      "module": "Inventory Tools",
+      "name": "Shipment Delivery Note-dn_detail",
+      "no_copy": 1,
+      "read_only": 1
+    }
+  ],
+  "doctype": "Shipment Delivery Note",
+  "property_setters": [],
+  "sync_on_migrate": 1
+}

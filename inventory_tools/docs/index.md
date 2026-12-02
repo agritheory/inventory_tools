@@ -4,13 +4,14 @@ For license information, please see license.txt-->
 # Inventory Tools Documentation
 
 <div class="byline">
-  AgriTheory 2026-03-26
+  Rohan Bansal, Devarsh Bhatt, coleandreoli, IshwaryaM1030, Heather Kusmierz, Tyler Matteson, and Francisco Roldán 2026-11-05
 </div>
 
 
 The Inventory Tools application enhances and extends inventory-related functionality and workflows in ERPNext. It includes the following features:
 
 - **[Material Demand](./material_demand.md)**: a report-based interface to aggregate required Items across multiple sources, then optionally create Purchase Orders or Request for Quotations
+- **[Generic Items](./generic_items.md)**: non-stock placeholder Items on Material Requests that a purchasing agent replaces with specific items on the Purchase Order
 - **[Warehouse Path](./warehouse_path.md)**: for any warehouse selection field, this features helps clearly identify warehouses by creating a warehouse path and adding a human-readable string under the warehouse name in the format "parent warehouse(s)->warehouse"
 - **[Quotation Demand](./quotation_demand.md)**: a report-based interface to aggregate required Items across multiple Quotations, Customers, and Companies, then create draft Sales Orders
 - **[Warehouse Path](./warehouse_path.md)**: for any warehouse selection field, this feature helps clearly identify warehouses by creating a warehouse path and adding a human-readable string under the warehouse name in the format "parent warehouse(s)->warehouse"
@@ -20,20 +21,20 @@ The Inventory Tools application enhances and extends inventory-related functiona
 - **[Manufacturing Capacity](./manufacturing_capacity.md)**: a report-based interface to show, for a given BOM, the entire hierarchy of any BOM tree containing that BOM with demand and in-stock quantities for all levels
 - **[Workstation Operating Cost](./workstation_operating_cost.md)**: a flexible, time-based system for tracking and allocating manufacturing overhead to production operations with historical cost periods and detailed cost breakdowns
 - **[Faceted Search](./faceted_search.md)**: loosely-coupled attributes for Items, visible in both Ecommerce and Item Listview search contexts
-- **[Alternate Workstation](./alternate_workstation.md)**: allows selecting alternative workstations that can perform the same operation
+- **[Alternate Workstation](./alternate_workstation.md)**: allows selecting alternative workstations that can perform the same operation; changing assignment can change operating cost and does not move inventory by itself
 - **[Cartonization](./cartonization.md)**: Cartonization ensures that items involved in inventory transactions physically fit into their 
 target containers
 - **[Quarantine Quality Control](./quarantine_quality_control_workflows.md)**: allows inventory to be automatically moved to a quarantine warehouse for inspection, Items remain in quarantine until quality inspection is completed and approved
 - **[Overproduction Allowance](./overproduction_allowance.md)**: configurable percentage allowance for manufacturing more than the planned Work Order quantity, with validation across Work Orders, Job Cards, and Stock Entries
 - **[Multi-Company Sales Order](./multi_company_sales_order.md)**: enables Sales Orders to use warehouses from multiple companies, supporting centralized sales with distributed inventory fulfillment
 - **[UOM Category curation](./uom_category_curation.md)**: overview and bulk enable/disable helpers on **UOM Category** for Units of Measure that appear only on conversion factors for that category versus Item, transactional, and cross-category usage
+- **[Warehouse Location Optimization](./warehouse_location_optimization.md)**: ranks items by stock movement activity and suggests nearer leaf bins for default warehouse and Putaway Rules, using Warehouse Plan distance and physical Slot Capacity
+- **[Undeclared UOM](./undeclared_uom.md)**: a report that finds transaction lines whose UOM is not on the Item's conversion table, surfacing unsafe identity conversions (for example 1 Kilometer posted as 1 Pound)
 
 ## Configuration
-Any feature in Inventory Tools may be toggled on or off via the Inventory Tools Settings document. The only exception to this is the Material Demand report, which is generally available upon installation of the app. There may be one settings document for each company in ERPNext to enable features on a per-company basis. Follow the links above for further details around feature-specific configuration.
+Any feature in Inventory Tools may be toggled on or off via the Inventory Tools Settings document. The only exceptions are the **Material Demand** and **Undeclared UOM** reports, which are generally available upon installation of the app. There may be one settings document for each company in ERPNext to enable features on a per-company basis. Follow the links above for further details around feature-specific configuration.
 
 ![Screen shot of ](./assets/settings.png)
 
 ## Installation
 Full [installation instructions](https://github.com/agritheory/inventory_tools) can be found on the application's repository.
-
-Note that the application includes a script to install example data to experiment and test the app's features. See the [Using the Example Data to Experiment with Inventory Tools page](./exampledata.md) for more details.

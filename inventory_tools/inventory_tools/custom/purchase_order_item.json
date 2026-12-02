@@ -1,0 +1,20 @@
+{
+  "custom_fields": [
+    {
+      "allow_on_submit": 1,
+      "columns": 1,
+      "dt": "Purchase Order Item",
+      "fieldname": "requesting_company",
+      "fieldtype": "Link",
+      "in_list_view": 1,
+      "insert_after": "warehouse",
+      "label": "Requesting Company",
+      "module": "Inventory Tools",
+      "name": "Purchase Order Item-requesting_company",
+      "options": "Company"
+    }
+  ],
+  "doctype": "Purchase Order Item",
+  "property_setters": [],
+  "sync_on_migrate": 1
+}

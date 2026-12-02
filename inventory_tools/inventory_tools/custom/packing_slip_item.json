@@ -1,0 +1,31 @@
+{
+  "custom_fields": [
+    {
+      "dt": "Packing Slip Item",
+      "fieldname": "against_sales_order",
+      "fieldtype": "Link",
+      "insert_after": "dn_detail",
+      "label": "Against Sales Order",
+      "module": "Inventory Tools",
+      "name": "Packing Slip Item-against_sales_order",
+      "no_copy": 1,
+      "options": "Sales Order",
+      "read_only": 1
+    },
+    {
+      "dt": "Packing Slip Item",
+      "fieldname": "so_detail",
+      "fieldtype": "Data",
+      "hidden": 1,
+      "insert_after": "against_sales_order",
+      "label": "Sales Order Item",
+      "module": "Inventory Tools",
+      "name": "Packing Slip Item-so_detail",
+      "no_copy": 1,
+      "read_only": 1
+    }
+  ],
+  "doctype": "Packing Slip Item",
+  "property_setters": [],
+  "sync_on_migrate": 1
+}
