@@ -42,7 +42,6 @@ web_include_js = [
 
 # include js in doctype views
 doctype_js = {
-	"BOM": "public/js/custom/bom_custom.js",
 	"Item": "public/js/custom/item_custom.js",
 	"Job Card": "public/js/custom/job_card_custom.js",
 	"Operation": "public/js/custom/operation_custom.js",
