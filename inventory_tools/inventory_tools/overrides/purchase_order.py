@@ -188,7 +188,7 @@ def build_purchase_invoice_for_company(po_name, company, po_item_names):
 class InventoryToolsPurchaseOrder(PurchaseOrder):
 	def validate_with_previous_doc(self):
 		"""
-		HASH: e5cde8c4b9e3f7f567a92ca3e65fd411402b89ce
+		HASH: a6dbef6090540c2e8777122e62b2430d76603271
 		REPO: https://github.com/frappe/erpnext/
 		PATH: erpnext/buying/doctype/purchase_order/purchase_order.py
 		METHOD: validate_with_previous_doc
@@ -242,10 +242,7 @@ class InventoryToolsPurchaseOrder(PurchaseOrder):
 			for row, material_request_item in cleared_rows:
 				row.material_request_item = material_request_item
 
-		if cint(frappe.db.get_single_value("Buying Settings", "maintain_same_rate")):
-			self.validate_rate_with_reference_doc(
-				[["Supplier Quotation", "supplier_quotation", "supplier_quotation_item"]]
-			)
+		self.validate_maintain_same_rate()
 
 	def update_prevdoc_status(self):
 		if self.docstatus == 1:

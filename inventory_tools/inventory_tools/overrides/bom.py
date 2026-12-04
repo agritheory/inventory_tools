@@ -9,7 +9,7 @@ from frappe.utils import flt, getdate, nowdate
 
 
 class InventoryToolsBOM(BOM):
-	def _update_cost(
+	def _update_cost(  # nosemgrep: no-underscore-prefix-function
 		self, update_parent=True, from_child_bom=False, update_hour_rate=True, save=True, as_of_date=None
 	):
 		"""
@@ -36,7 +36,7 @@ class InventoryToolsBOM(BOM):
 		if not row.hour_rate or update_hour_rate:
 			# CUSTOM CODE START
 			as_of_date = getattr(self, "_as_of_date", getdate(nowdate()))
-			hour_rate = self._get_workstation_hour_rate(row.workstation, as_of_date)
+			hour_rate = self.get_workstation_hour_rate(row.workstation, as_of_date)
 			if hour_rate is None:
 				hour_rate = flt(frappe.get_cached_value("Workstation", row.workstation, "hour_rate"))
 			# CUSTOM CODE END
@@ -59,7 +59,7 @@ class InventoryToolsBOM(BOM):
 		if update_hour_rate and save:
 			row.db_update()
 
-	def _get_workstation_hour_rate(self, workstation_name, as_of_date):
+	def get_workstation_hour_rate(self, workstation_name, as_of_date):
 		"""Sum costs from workstation_operating_cost table that cover the given date."""
 		ws = frappe.qb.DocType("Workstation")
 		ws_op_cost = frappe.qb.DocType("Workstation Operating Cost")

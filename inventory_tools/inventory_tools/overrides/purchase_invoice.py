@@ -17,7 +17,7 @@ from inventory_tools.inventory_tools.overrides.inspection import (
 class InventoryToolsPurchaseInvoice(PurchaseInvoice):
 	def validate_with_previous_doc(self):
 		"""
-		HASH: e3855949e14d445fe6becfd2dae91fff9309ba42
+		HASH: d03cc3c350c2e4443c2a651062d6ea7bc0c849a8
 		REPO: https://github.com/frappe/erpnext/
 		PATH: erpnext/accounts/doctype/purchase_invoice/purchase_invoice.py
 		METHOD: validate_with_previous_doc
@@ -54,7 +54,6 @@ class InventoryToolsPurchaseInvoice(PurchaseInvoice):
 		if (
 			cint(frappe.get_cached_value("Buying Settings", "None", "maintain_same_rate"))
 			and not self.is_return
-			and not self.is_internal_supplier
 		):
 			self.validate_rate_with_reference_doc(
 				[
