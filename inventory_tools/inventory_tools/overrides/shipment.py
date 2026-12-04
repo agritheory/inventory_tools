@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import frappe
-from frappe import _
+from frappe import _, bold
 from frappe.contacts.doctype.address.address import get_address_display, get_default_address
 from frappe.contacts.doctype.contact.contact import get_default_contact
 from frappe.model.mapper import get_mapped_doc
@@ -359,6 +359,69 @@ class InventoryToolsShipment(Shipment):
 		if self.uses_alternative_sales_workflow_without_delivery_note():
 			self.validate_alternative_sales_workflow()
 		super().validate()
+
+	def validate_delivery_notes(self):
+		seen_document_notes = set()
+		seen_item_notes = set()
+		for row in self.get("shipment_delivery_note") or []:
+			if not row.delivery_note:
+				self.validate_row_without_delivery_note(row)
+				continue
+			if row.get("dn_detail"):
+				self.validate_itemized_delivery_note_row(row, seen_item_notes)
+				continue
+			self.validate_document_delivery_note_row(row, seen_document_notes)
+
+	def validate_row_without_delivery_note(self, row) -> None:
+		if self.uses_alternative_sales_workflow_without_delivery_note() and (
+			row.get("against_sales_order") or row.get("so_detail")
+		):
+			return
+		frappe.throw(_("Row {0}: Delivery Note is required.").format(row.idx))
+
+	def validate_document_delivery_note_row(self, row, seen_delivery_notes: set) -> None:
+		if row.delivery_note in seen_delivery_notes:
+			frappe.throw(
+				_("Row #{0}: Delivery Note {1} is added more than once").format(
+					row.idx, bold(row.delivery_note)
+				)
+			)
+		seen_delivery_notes.add(row.delivery_note)
+		super().validate_delivery_note_row(row)
+
+	def validate_itemized_delivery_note_row(self, row, seen_delivery_notes: set) -> None:
+		item_amount = row.grand_total
+		if row.delivery_note not in seen_delivery_notes:
+			seen_delivery_notes.add(row.delivery_note)
+			if self.itemized_delivery_note_uses_parent_validation(row):
+				super().validate_delivery_note_row(row)
+			else:
+				self.validate_draft_delivery_note_customer(row)
+		# Parent validation assigns the whole Delivery Note total. Item lines keep their own amounts.
+		row.grand_total = item_amount
+
+	def itemized_delivery_note_uses_parent_validation(self, row) -> bool:
+		if self.docstatus == 1:
+			return True
+		return frappe.db.get_value("Delivery Note", row.delivery_note, "docstatus") == 1
+
+	def validate_draft_delivery_note_customer(self, row) -> None:
+		delivery_note = frappe.db.get_value(
+			"Delivery Note",
+			row.delivery_note,
+			["customer"],
+			as_dict=True,
+		)
+		if not delivery_note:
+			frappe.throw(
+				_("Row #{0}: Delivery Note {1} must be submitted").format(row.idx, bold(row.delivery_note))
+			)
+		if self.delivery_to_type == "Customer" and delivery_note.customer != self.delivery_customer:
+			frappe.throw(
+				_("Row #{0}: Delivery Note {1} belongs to Customer {2}").format(
+					row.idx, bold(row.delivery_note), bold(delivery_note.customer)
+				)
+			)
 
 	def _validate_mandatory(self):  # nosemgrep: no-underscore-prefix-function
 		if self.uses_alternative_sales_workflow_without_delivery_note():
