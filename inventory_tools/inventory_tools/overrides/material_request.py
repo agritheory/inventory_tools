@@ -11,7 +11,7 @@ from frappe.utils import cint, flt
 class InventoryToolsMaterialRequest(MaterialRequest):
 	def on_update(self):
 		"""
-		HASH: b4855399b07071fed04366a3bb2fb1e74fdf760e
+		HASH: 9ee6ef4b0ea13593c95eee920815667073020ac2
 		REPO: https://github.com/frappe/erpnext/
 		PATH: erpnext/stock/doctype/material_request/material_request.py
 		METHOD: on_update
@@ -21,12 +21,16 @@ class InventoryToolsMaterialRequest(MaterialRequest):
 		if self.flags.in_insert:
 			return
 		# CUSTOM CODE END
-		if not self.is_new() and self.buying_price_list and self.has_value_changed("buying_price_list"):
+		if (
+			self.get_doc_before_save()
+			and self.buying_price_list
+			and self.has_value_changed("buying_price_list")
+		):
 			self.update_item_rates()
 
 	def update_item_rates(self):
 		"""
-		HASH: b4855399b07071fed04366a3bb2fb1e74fdf760e
+		HASH: 9ee6ef4b0ea13593c95eee920815667073020ac2
 		REPO: https://github.com/frappe/erpnext/
 		PATH: erpnext/stock/doctype/material_request/material_request.py
 		METHOD: update_item_rates
@@ -55,8 +59,14 @@ class InventoryToolsMaterialRequest(MaterialRequest):
 				item.item_code,
 			)
 			# CUSTOM CODE START
-			if rate is not None and flt(rate) != flt(item.rate):
-				item.db_set({"rate": rate, "amount": flt(rate * item.qty, item.precision("amount"))})
+			if rate is not None and (flt(rate) != flt(item.rate) or flt(rate) != flt(item.price_list_rate)):
+				item.db_set(
+					{
+						"price_list_rate": rate,
+						"rate": rate,
+						"amount": flt(rate * item.qty, item.precision("amount")),
+					}
+				)
 				updated = True
 
 		if not updated:
