@@ -60,7 +60,7 @@ def save_mapped_doc(doc):
 	return doc.name
 
 
-def make_test_sales_order(qty=5):
+def make_test_sales_order(qty=5, items=None):
 	address = get_default_address("Customer", CUSTOMER)
 	so = frappe.new_doc("Sales Order")
 	so.company = COMPANY
@@ -73,15 +73,16 @@ def make_test_sales_order(qty=5):
 	so.order_type = "Sales"
 	so.currency = "USD"
 	so.selling_price_list = "Bakery Wholesale"
-	so.append(
-		"items",
-		{
-			"item_code": ITEM,
-			"qty": qty,
-			"warehouse": SOURCE_WAREHOUSE,
-			"delivery_date": getdate(),
-		},
-	)
+	for item_code, line_qty in items or [(ITEM, qty)]:
+		so.append(
+			"items",
+			{
+				"item_code": item_code,
+				"qty": line_qty,
+				"warehouse": SOURCE_WAREHOUSE,
+				"delivery_date": getdate(),
+			},
+		)
 	so.save()
 	so.submit()
 	return so
@@ -125,6 +126,19 @@ def assert_sales_invoice_sales_order(items, so):
 	for item in items:
 		assert item.sales_order == so.name
 		assert item.so_detail == so_item
+
+
+def assert_itemized_shipment_keeps_line_amounts(shipment, delivery_note, line_amounts):
+	rows = shipment.shipment_delivery_note
+	assert line_amounts
+	assert all(flt(amount) > 0 for amount in line_amounts)
+	assert len(rows) == len(line_amounts)
+	assert len({row.delivery_note for row in rows}) == 1
+	assert rows[0].delivery_note == delivery_note.name
+	assert len({row.dn_detail for row in rows}) == len(rows)
+	assert [flt(row.grand_total, 2) for row in rows] == [flt(amount, 2) for amount in line_amounts]
+	assert flt(shipment.value_of_goods, 2) == flt(sum(line_amounts), 2)
+	assert flt(shipment.value_of_goods, 2) != flt(len(rows) * delivery_note.base_grand_total, 2)
 
 
 def assert_delivery_note_so_context(dn, so):
@@ -417,6 +431,83 @@ def test_shipment_submits_linked_delivery_note():
 		assert_against_sales_order(dn.items, so)
 		assert_delivery_note_so_context(dn, so)
 		assert_delivery_note_issue(dn, qty=2, warehouse=SOURCE_WAREHOUSE)
+	finally:
+		restore_apc_alternative_sales_workflow(previous)
+
+
+@pytest.mark.order(109)
+def test_itemized_shipment_keeps_each_pie_amount_on_one_delivery_note():
+	"""Ambrosia Pie and Gooseberry Pie share one Delivery Note without doubling value of goods."""
+	from inventory_tools.inventory_tools.overrides.delivery_note_from_pack import (
+		make_delivery_note_from_shipment,
+	)
+
+	previous = configure_apc_alternative_sales_workflow(True)
+	try:
+		so = make_test_sales_order(items=[(ITEM, 2), ("Gooseberry Pie", 1)])
+		shipment_name = save_mapped_doc(make_shipment_from_sales_order(so.name))
+		shipment = frappe.get_doc("Shipment", shipment_name)
+		line_amounts = [row.grand_total for row in shipment.shipment_delivery_note]
+
+		dn = make_delivery_note_from_shipment(shipment_name)
+		shipment.reload()
+		assert dn.docstatus == 0
+		assert_itemized_shipment_keeps_line_amounts(shipment, dn, line_amounts)
+
+		dn.submit()
+		shipment.reload()
+		shipment.save()
+		shipment.reload()
+		dn.reload()
+		assert dn.docstatus == 1
+		assert_itemized_shipment_keeps_line_amounts(shipment, dn, line_amounts)
+	finally:
+		restore_apc_alternative_sales_workflow(previous)
+
+
+@pytest.mark.order(111)
+def test_shipment_rejects_missing_duplicate_and_draft_delivery_notes():
+	"""Save rejects a missing Delivery Note, a repeated document row, and submit against a draft Delivery Note."""
+	from inventory_tools.inventory_tools.overrides.delivery_note_from_pack import (
+		make_delivery_note_from_shipment,
+	)
+
+	previous = configure_apc_alternative_sales_workflow(True)
+	try:
+		so = make_test_sales_order(qty=2)
+		shipment_name = save_mapped_doc(make_shipment_from_sales_order(so.name))
+		configure_apc_alternative_sales_workflow(False)
+		shipment = frappe.get_doc("Shipment", shipment_name)
+		with pytest.raises(frappe.ValidationError, match="Delivery Note is required"):
+			shipment.save()
+		configure_apc_alternative_sales_workflow(True)
+
+		so = make_test_sales_order(qty=2)
+		shipment_name = save_mapped_doc(make_shipment_from_sales_order(so.name))
+		dn = make_delivery_note(so.name)
+		dn.save()
+		dn.submit()
+		shipment = frappe.get_doc("Shipment", shipment_name)
+		shipment.set("shipment_delivery_note", [])
+		shipment.append(
+			"shipment_delivery_note",
+			{"delivery_note": dn.name, "grand_total": dn.base_grand_total},
+		)
+		shipment.append(
+			"shipment_delivery_note",
+			{"delivery_note": dn.name, "grand_total": dn.base_grand_total},
+		)
+		with pytest.raises(frappe.ValidationError, match="added more than once"):
+			shipment.save()
+
+		so = make_test_sales_order(qty=2)
+		shipment_name = save_mapped_doc(make_shipment_from_sales_order(so.name))
+		dn = make_delivery_note_from_shipment(shipment_name)
+		assert dn.docstatus == 0
+		shipment = frappe.get_doc("Shipment", shipment_name)
+		add_shipment_parcel(shipment)
+		with pytest.raises(frappe.ValidationError, match="must be submitted"):
+			shipment.submit()
 	finally:
 		restore_apc_alternative_sales_workflow(previous)
 

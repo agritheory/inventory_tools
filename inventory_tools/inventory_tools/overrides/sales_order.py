@@ -10,7 +10,7 @@ from frappe.utils import cint
 class InventoryToolsSalesOrder(SalesOrder):
 	def validate_with_previous_doc(self):
 		"""
-		HASH: bc7f884ae12dccd443ff9a409708f7c95dae4b98
+		HASH: a1d57c4cc4dfc8fd74cbfab98b89d3e750092236
 		REPO: https://github.com/frappe/erpnext
 		PATH: erpnext/selling/doctype/sales_order/sales_order.py
 		METHOD: validate_with_previous_doc
@@ -19,6 +19,7 @@ class InventoryToolsSalesOrder(SalesOrder):
 		if self.multi_company_sales_order:
 			config.pop("Quotation")
 		super(SalesOrder, self).validate_with_previous_doc(config)
+		self.validate_maintain_same_rate()
 
 	def validate_warehouse(self):
 		"""

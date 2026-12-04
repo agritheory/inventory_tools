@@ -185,7 +185,7 @@ class InventoryToolsStockEntry(StockEntry):
 	@frappe.whitelist()
 	def get_items(self):
 		"""
-		HASH: d21bc690922418517d3be6e7f45004046b24d852
+		HASH: e68533634d06e7aaa123a2b1ffb117790e100e66
 		REPO: https://github.com/frappe/erpnext/
 		PATH: erpnext/stock/doctype/stock_entry/stock_entry.py
 		METHOD: get_items
