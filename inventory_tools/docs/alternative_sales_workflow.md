@@ -4,7 +4,7 @@ For license information, please see license.txt-->
 # Alternative Sales Workflow
 
 <div class="byline">
-  Tyler Matteson 2026-09-02
+  Tyler Matteson and Francisco Roldán 2026-09-07
 </div>
 
 ## Purpose
