@@ -68,10 +68,12 @@ function set_read_only(frm) {
 		frm.set_df_property('hour_rate_electricity', 'read_only', 1)
 		frm.set_df_property('hour_rate_consumable', 'read_only', 1)
 		frm.set_df_property('hour_rate_rent', 'read_only', 1)
+		frm.set_df_property('hour_rate', 'hidden', 1)
 	} else {
 		frm.set_df_property('hour_rate_labour', 'read_only', 0)
 		frm.set_df_property('hour_rate_electricity', 'read_only', 0)
 		frm.set_df_property('hour_rate_consumable', 'read_only', 0)
 		frm.set_df_property('hour_rate_rent', 'read_only', 0)
+		frm.set_df_property('hour_rate', 'hidden', 0)
 	}
 }

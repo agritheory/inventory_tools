@@ -133,6 +133,7 @@ extend_bootinfo = "inventory_tools.inventory_tools.boot.boot_session"
 # Override standard doctype classes
 
 override_doctype_class = {
+	"BOM": "inventory_tools.inventory_tools.overrides.bom.InventoryToolsBOM",
 	"Delivery Note": "inventory_tools.inventory_tools.overrides.delivery_note.InventoryToolsDeliveryNote",
 	"Packing Slip": "inventory_tools.inventory_tools.overrides.packing_slip.InventoryToolsPackingSlip",
 	"Shipment": "inventory_tools.inventory_tools.overrides.shipment.InventoryToolsShipment",
