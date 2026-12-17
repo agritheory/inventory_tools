@@ -9,7 +9,7 @@ from frappe.utils import flt, getdate, nowdate
 
 
 class InventoryToolsBOM(BOM):
-	def _update_cost(  # nosemgrep: no-underscore-prefix-function
+	def update_cost(  # nosemgrep: no-underscore-prefix-function
 		self, update_parent=True, from_child_bom=False, update_hour_rate=True, save=True, as_of_date=None
 	):
 		"""
@@ -22,7 +22,7 @@ class InventoryToolsBOM(BOM):
 		# the doc is not new. as_of_date is new parameter - defaults to today's date and may only
 		# be set if called programmatically
 		self._as_of_date = getdate(as_of_date) if as_of_date else getdate(nowdate())
-		return super()._update_cost(update_parent, from_child_bom, update_hour_rate, save)
+		return super().update_cost(update_parent, from_child_bom, update_hour_rate, save)
 
 	def update_rate_and_time(self, row, update_hour_rate=False, save=True):
 		"""
@@ -31,7 +31,7 @@ class InventoryToolsBOM(BOM):
 		PATH: erpnext/manufacturing/doctype/bom/bom.py
 		METHOD: update_rate_and_time
 		"""
-		self.update_stale_hour_rate(row)
+		# self.update_stale_hour_rate(row)
 
 		if not row.hour_rate or update_hour_rate:
 			# CUSTOM CODE START
