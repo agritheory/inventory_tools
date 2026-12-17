@@ -204,17 +204,6 @@ def get_columns(filters):
 	return base_columns + cycle_columns
 
 
-def get_field_precision(doctype, fieldname):
-	"""Get precision for a field from DocType definition"""
-	try:
-		df = frappe.get_meta(doctype).get_field(fieldname)
-		if df:
-			return df.precision or 6
-	except Exception:
-		pass
-	return 6
-
-
 def compare_values(val1, val2, precision):
 	"""Compare two values with precision tolerance"""
 	if val1 is None or val2 is None:
@@ -497,8 +486,8 @@ def get_purchasing_cycle_data(filters):
 		data.extend(pi_orphan_query.run(as_dict=True))
 
 	# Get field precisions
-	qty_precision = get_field_precision("Purchase Order Item", "qty")
-	rate_precision = get_field_precision("Purchase Order Item", "rate")
+	qty_precision = frappe.get_precision("Purchase Order Item", "qty")
+	rate_precision = frappe.get_precision("Purchase Order Item", "rate")
 
 	# Calculate variances and filter for discrepancies
 	result = []
@@ -653,8 +642,8 @@ def get_sales_cycle_data(filters):
 	data = query.run(as_dict=True)
 
 	# Get field precisions
-	qty_precision = get_field_precision("Sales Order Item", "qty")
-	rate_precision = get_field_precision("Sales Order Item", "rate")
+	qty_precision = frappe.get_precision("Sales Order Item", "qty")
+	rate_precision = frappe.get_precision("Sales Order Item", "rate")
 
 	# Calculate variances and filter for discrepancies
 	result = []
@@ -787,8 +776,8 @@ def get_quotation_cycle_data(filters):
 	data = query.run(as_dict=True)
 
 	# Get field precisions
-	qty_precision = get_field_precision("Request for Quotation Item", "qty")
-	rate_precision = get_field_precision("Supplier Quotation Item", "rate")
+	qty_precision = frappe.get_precision("Request for Quotation Item", "qty")
+	rate_precision = frappe.get_precision("Supplier Quotation Item", "rate")
 
 	# Calculate variances and filter for discrepancies
 	result = []
