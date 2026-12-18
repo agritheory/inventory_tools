@@ -40,7 +40,7 @@ Results are ordered by the Item, then the Company and row number in the Item Def
 | **Item Group** | The Item's Item Group (link). |
 | **Company** | The Company set on the row in the Item Defaults table (link). |
 | **Disabled Default Warehouse** | The default Warehouse marked as disabled for that Company (link). |
-| **Source** | The Default Warehouse field in the Item Defaults table (`Item Default.default_warehouse`). |
+| **Source** | "Item Defaults → Default Warehouse" identifies the field to review in the Item Defaults table. |
 | **Row Number** | The row number in the Item Defaults table on the Item master. |
 
 ## Fixing findings

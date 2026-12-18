@@ -43,7 +43,7 @@ Results are ordered by the BOM name, then the row number in the raw materials ta
 | **Affected Item** | The production Item or raw material that uses the disabled UOM (link). |
 | **Item Group** | The affected Item's Item Group (link). |
 | **Disabled UOM** | The unit of measure that is marked as disabled (link). |
-| **Source** | The UOM field on the BOM (`BOM.uom`) or in its raw materials table (`BOM Item.uom`). |
+| **Source** | "BOM → UOM" for the production Item or "BOM Item → UOM" for a raw material. |
 | **Row Number** | The row number of the raw material on the BOM. This is blank for the production Item. |
 
 ## Fixing findings

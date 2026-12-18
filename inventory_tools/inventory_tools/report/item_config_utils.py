@@ -41,9 +41,13 @@ def item_columns():
 	]
 
 
+def source_label(table, field):
+	return ValueWrapper(f"{table} → {field}").as_("source")
+
+
 def reference_columns():
 	return [
-		column("source", _("Source"), width=240),
+		column("source", _("Source"), width=300),
 		column("row_number", _("Row Number"), fieldtype="Int", width=110),
 	]
 
@@ -55,7 +59,7 @@ def stock_columns(disabled_items):
 		column("item_group", _("Item Group"), "Item Group"),
 		column("warehouse", _("Warehouse") if disabled_items else _("Disabled Warehouse"), "Warehouse"),
 		column("company", _("Company"), "Company"),
-		column("source", _("Source"), width=140),
+		column("source", _("Source"), width=170),
 		column("actual_qty", _("Actual Qty"), fieldtype="Float", width=110),
 		column("reserved_qty", _("Reserved Qty"), fieldtype="Float", width=110),
 		column("ordered_qty", _("Ordered Qty"), fieldtype="Float", width=110),
@@ -80,7 +84,7 @@ def stock_rows(filters, *, disabled_items):
 			item.item_group,
 			stock.warehouse,
 			warehouse.company,
-			ValueWrapper("Bin.item_code" if disabled_items else "Bin.warehouse").as_("source"),
+			source_label(_("Bin"), _("Item Code") if disabled_items else _("Warehouse")),
 			stock.actual_qty,
 			stock.reserved_qty,
 			stock.ordered_qty,

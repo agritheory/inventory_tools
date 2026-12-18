@@ -70,6 +70,7 @@ def test_stock_quantities(audit, qty):
 	assert len(disabled_warehouses(audit.filters)[1]) == 1
 	for report in (disabled_items, disabled_warehouses):
 		rows = report(filters)[1]
+		assert rows[0].source == ("Bin → Item Code" if report == disabled_items else "Bin → Warehouse")
 		assert [(r.item_code, r.warehouse, r[qty]) for r in rows] == [(audit.item, audit.warehouse, -2)]
 		assert not report(dict(filters, company="Other"))[1]
 		assert not report(dict(filters, warehouse="Other"))[1]
@@ -117,12 +118,13 @@ def test_bom_scope(audit, report):
 	assert all(row.is_default and row.bom == boms[1, 1] for row in rows)
 	if report == bom_uoms:
 		assert [(row.source, row.row_number) for row in rows] == [
-			("BOM.uom", None),
-			("BOM Item.uom", 1),
-			("BOM Item.uom", 2),
+			("BOM → UOM", None),
+			("BOM Item → UOM", 1),
+			("BOM Item → UOM", 2),
 		]
 	else:
 		assert [row.row_number for row in rows] == [1, 2]
+		assert {row.source for row in rows} == {"BOM Item → Source Warehouse"}
 		assert not results(warehouse="Other")
 	assert not results(company="Other")
 	assert {r.bom for r in results(include_inactive_boms=1)} == {boms[1, 1], boms[1, 0]}
@@ -133,7 +135,7 @@ def test_bom_scope(audit, report):
 	frappe.db.set_value("Item", component, "item_group", component_group)
 	lines = results(item_group=component_group)
 	assert [(r.production_item, r.item_code) for r in lines] == [(audit.item, component)] * 2
-	assert [r.source for r in results()] == (["BOM.uom"] if report == bom_uoms else [])
+	assert [r.source for r in results()] == (["BOM → UOM"] if report == bom_uoms else [])
 	frappe.db.set_value("Warehouse", audit.warehouse, "disabled", 0)
 	frappe.db.set_value("UOM", audit.uom, "enabled", 1)
 	assert not results(item_group=component_group)
@@ -152,10 +154,10 @@ def test_item_uom_sources(audit):
 			idx=1,
 		)
 	assert sorted(r.source for r in item_uoms(audit.filters)[1]) == [
-		"Item.purchase_uom",
-		"Item.sales_uom",
-		"Item.stock_uom",
-		"UOM Conversion Detail.uom",
+		"Item → Purchase UOM",
+		"Item → Sales UOM",
+		"Item → Stock UOM",
+		"UOM Conversion Detail → UOM",
 	]
 	frappe.db.set_value("Item", audit.item, "disabled", 1)
 	assert not item_uoms(audit.filters)[1]
@@ -179,6 +181,7 @@ def test_defaults_without_stock(audit):
 			idx=idx,
 		)
 	rows = default_warehouses(audit.filters)[1]
+	assert {row.source for row in rows} == {"Item Defaults → Default Warehouse"}
 	assert [(r.company, r.warehouse) for r in rows] == [
 		(audit.company, audit.warehouse),
 		("Chelsea Fruit Co", other),

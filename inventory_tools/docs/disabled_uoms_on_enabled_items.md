@@ -37,7 +37,7 @@ Results are ordered by the Item, then the source field and row number. Each fiel
 | **Item Name** | The Item Name as set on the Item master. |
 | **Item Group** | The Item's Item Group (link). |
 | **Disabled UOM** | The unit of measure that is marked as disabled (link). |
-| **Source** | The stock, sales, or purchase UOM field on the Item master, or the UOM field in the conversion table. |
+| **Source** | "Item → Stock UOM", "Item → Sales UOM", or "Item → Purchase UOM" for a field on the Item master, or "UOM Conversion Detail → UOM" for a row in the conversion table. |
 | **Row Number** | The row number in the UOM conversion table. This is blank for the stock, sales, and purchase UOMs. |
 
 ## Fixing findings

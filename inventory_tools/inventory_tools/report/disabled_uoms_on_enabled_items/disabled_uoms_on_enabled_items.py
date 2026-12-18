@@ -10,6 +10,7 @@ from inventory_tools.inventory_tools.report.item_config_utils import (
 	column,
 	item_columns,
 	reference_columns,
+	source_label,
 )
 
 
@@ -35,20 +36,28 @@ def get_data(filters):
 				item.item_name,
 				item.item_group,
 				uom.name.as_("uom"),
-				ValueWrapper(source).as_("source"),
+				source,
 				row_number.as_("row_number"),
 			)
 			.where(uom.enabled == 0)
 		)
 
-	query = references(base, item.stock_uom, "Item.stock_uom", ValueWrapper(None))
-	for field in ("sales_uom", "purchase_uom"):
-		query = query.union_all(references(base, item[field], f"Item.{field}", ValueWrapper(None)))
+	def item_reference(unit, label):
+		return references(base, unit, source_label(_("Item"), label), ValueWrapper(None))
+
+	query = item_reference(item.stock_uom, _("Stock UOM"))
+	query = query.union_all(item_reference(item.sales_uom, _("Sales UOM")))
+	query = query.union_all(item_reference(item.purchase_uom, _("Purchase UOM")))
 
 	conversions = base.inner_join(conversion).on(
 		(conversion.parent == item.name)
 		& (conversion.parenttype == "Item")
 		& (conversion.parentfield == "uoms")
 	)
-	lines = references(conversions, conversion.uom, "UOM Conversion Detail.uom", conversion.idx)
+	lines = references(
+		conversions,
+		conversion.uom,
+		source_label(_("UOM Conversion Detail"), _("UOM")),
+		conversion.idx,
+	)
 	return query.union_all(lines).orderby("item_code", "source", "row_number").run(as_dict=True)

@@ -12,6 +12,7 @@ from inventory_tools.inventory_tools.report.item_config_utils import (
 	bom_items,
 	column,
 	reference_columns,
+	source_label,
 )
 
 
@@ -40,13 +41,13 @@ def get_data(filters):
 				item.name.as_("item_code"),
 				item.item_group,
 				uom.name.as_("uom"),
-				ValueWrapper(source).as_("source"),
+				source_label(source, _("UOM")),
 				row_number.as_("row_number"),
 			)
 			.where(uom.enabled == 0)
 		)
 		return apply_bom_filters(query, filters)
 
-	header = references(frappe.qb.from_(bom), bom.item, bom.uom, "BOM.uom", ValueWrapper(None))
-	lines = references(bom_items(), line.item_code, line.uom, "BOM Item.uom", line.idx)
+	header = references(frappe.qb.from_(bom), bom.item, bom.uom, _("BOM"), ValueWrapper(None))
+	lines = references(bom_items(), line.item_code, line.uom, _("BOM Item"), line.idx)
 	return header.union_all(lines).orderby("bom", "row_number").run(as_dict=True)

@@ -4,12 +4,12 @@
 import frappe
 from frappe import _
 from frappe.query_builder import DocType
-from pypika.terms import ValueWrapper
 
 from inventory_tools.inventory_tools.report.item_config_utils import (
 	column,
 	item_columns,
 	reference_columns,
+	source_label,
 )
 
 
@@ -41,7 +41,7 @@ def get_data(filters):
 			item.item_group,
 			default.company,
 			default.default_warehouse.as_("warehouse"),
-			ValueWrapper("Item Default.default_warehouse").as_("source"),
+			source_label(_("Item Defaults"), _("Default Warehouse")),
 			default.idx.as_("row_number"),
 		)
 		.where((item.disabled == 0) & (warehouse.disabled == 1))

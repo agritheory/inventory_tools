@@ -3,7 +3,6 @@
 
 from frappe import _
 from frappe.query_builder import DocType
-from pypika.terms import ValueWrapper
 
 from inventory_tools.inventory_tools.report.item_config_utils import (
 	apply_bom_filters,
@@ -11,6 +10,7 @@ from inventory_tools.inventory_tools.report.item_config_utils import (
 	bom_items,
 	column,
 	reference_columns,
+	source_label,
 )
 
 
@@ -38,7 +38,7 @@ def get_data(filters):
 			line.item_code,
 			item.item_group,
 			line.source_warehouse.as_("warehouse"),
-			ValueWrapper("BOM Item.source_warehouse").as_("source"),
+			source_label(_("BOM Item"), _("Source Warehouse")),
 			line.idx.as_("row_number"),
 		)
 		.where(warehouse.disabled == 1)

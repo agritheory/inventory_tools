@@ -40,7 +40,7 @@ Results are ordered by the Item, then the Warehouse. There is one line for each 
 | **Item Group** | The Item's Item Group (link). |
 | **Warehouse** | The Warehouse where the Item has a balance (link). |
 | **Company** | The Company the Warehouse belongs to (link). |
-| **Source** | The Item Code field on the Bin (`Bin.item_code`). |
+| **Source** | "Bin → Item Code" identifies the Item Code field on the Bin. |
 | **Actual Qty** | The quantity of the Item on hand in the Warehouse. |
 | **Reserved Qty** | The quantity of the Item reserved against Sales Orders. |
 | **Ordered Qty** | The quantity of the Item on order from suppliers. |

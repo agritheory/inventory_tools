@@ -44,7 +44,7 @@ Results are ordered by the BOM name, then the row number in the raw materials ta
 | **Affected Item** | The raw material that has the disabled source Warehouse (link). |
 | **Item Group** | The raw material's Item Group (link). |
 | **Disabled Warehouse** | The source Warehouse marked as disabled (link). |
-| **Source** | The Source Warehouse field in the raw materials table (`BOM Item.source_warehouse`). |
+| **Source** | "BOM Item → Source Warehouse" identifies the field to review in the raw materials table. |
 | **Row Number** | The row number of the raw material on the BOM. |
 
 ## Fixing findings
