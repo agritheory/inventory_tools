@@ -4,7 +4,7 @@ For license information, please see license.txt-->
 # Disabled Default Warehouses on Enabled Items
 
 <div class="byline">
-  Francisco Roldán 2026-12-17
+  Francisco Roldan 2026-12-18
 </div>
 
 This report collects enabled Items that have a Warehouse marked as disabled set as the default Warehouse for a given Company in the Item Defaults table.
@@ -17,7 +17,7 @@ The report may be configured as an Auto Email Report to periodically send its re
 
 ## Where to find it
 
-Open **Disabled Default Warehouses on Enabled Items** from the Awesome Bar or under **Inventory Tools** reports after `bench migrate` installs the report fixture.
+Open **Disabled Default Warehouses on Enabled Items** from the Awesome Bar or under **Inventory Tools** reports after `bench migrate` syncs the standard report.
 
 ## Filters
 

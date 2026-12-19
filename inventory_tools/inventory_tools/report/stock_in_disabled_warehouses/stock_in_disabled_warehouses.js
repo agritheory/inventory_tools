@@ -9,6 +9,14 @@ frappe.query_reports['Stock in Disabled Warehouses'] = {
 			fieldtype: 'Link',
 			options: 'Company',
 			default: frappe.defaults.get_default('company'),
+			on_change(report) {
+				if (report._no_refresh) return
+				if (report.get_filter_value('warehouse')) {
+					report.set_filter_value('warehouse', '')
+				} else {
+					report.refresh(true)
+				}
+			},
 		},
 		{
 			fieldname: 'item_group',

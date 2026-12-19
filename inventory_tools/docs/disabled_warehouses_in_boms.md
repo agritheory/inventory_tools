@@ -4,7 +4,7 @@ For license information, please see license.txt-->
 # Disabled Warehouses in BOMs
 
 <div class="byline">
-  Francisco Roldán 2026-12-17
+  Francisco Roldan 2026-12-18
 </div>
 
 This report collects submitted, active BOMs for a given Company that have a source Warehouse marked as disabled in the raw materials table.
@@ -17,7 +17,7 @@ The report may be configured as an Auto Email Report to periodically send its re
 
 ## Where to find it
 
-Open **Disabled Warehouses in BOMs** from the Awesome Bar or under **Inventory Tools** reports after `bench migrate` installs the report fixture.
+Open **Disabled Warehouses in BOMs** from the Awesome Bar or under **Inventory Tools** reports after `bench migrate` syncs the standard report.
 
 ## Filters
 

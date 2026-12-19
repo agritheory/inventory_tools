@@ -4,7 +4,7 @@ For license information, please see license.txt-->
 # Disabled Items with Stock
 
 <div class="byline">
-  Francisco Roldán 2026-12-17
+  Francisco Roldan 2026-12-18
 </div>
 
 This report collects Items marked as disabled that still have an actual, reserved, ordered, or planned quantity in a Warehouse for a given Company.
@@ -17,7 +17,7 @@ The report may be configured as an Auto Email Report to periodically send its re
 
 ## Where to find it
 
-Open **Disabled Items with Stock** from the Awesome Bar or under **Inventory Tools** reports after `bench migrate` installs the report fixture.
+Open **Disabled Items with Stock** from the Awesome Bar or under **Inventory Tools** reports after `bench migrate` syncs the standard report.
 
 ## Filters
 

@@ -1,6 +1,10 @@
 # Copyright (c) 2026, AgriTheory and contributors
 # For license information, please see license.txt
 
+"""Item configuration audits use Stock Entry as their reference DocType because
+both Stock Manager and Manufacturing Manager have report access to it in v15.
+"""
+
 import frappe
 from frappe import _
 from frappe.query_builder import DocType

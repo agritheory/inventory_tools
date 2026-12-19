@@ -4,7 +4,7 @@ For license information, please see license.txt-->
 # Stock in Disabled Warehouses
 
 <div class="byline">
-  Francisco Roldán 2026-12-17
+  Francisco Roldan 2026-12-18
 </div>
 
 This report collects Items that have an actual, reserved, ordered, or planned quantity in a Warehouse marked as disabled for a given Company. An optional filter lets the user focus on Items that are still enabled.
@@ -17,7 +17,7 @@ The report may be configured as an Auto Email Report to periodically send its re
 
 ## Where to find it
 
-Open **Stock in Disabled Warehouses** from the Awesome Bar or under **Inventory Tools** reports after `bench migrate` installs the report fixture.
+Open **Stock in Disabled Warehouses** from the Awesome Bar or under **Inventory Tools** reports after `bench migrate` syncs the standard report.
 
 ## Filters
 
