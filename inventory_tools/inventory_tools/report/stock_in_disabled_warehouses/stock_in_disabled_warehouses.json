@@ -6,6 +6,7 @@
 	"doctype": "Report",
 	"filters": [],
 	"is_standard": "Yes",
+	"modified": "2026-12-21 22:32:25.707994",
 	"module": "Inventory Tools",
 	"name": "Stock in Disabled Warehouses",
 	"ref_doctype": "Stock Entry",
