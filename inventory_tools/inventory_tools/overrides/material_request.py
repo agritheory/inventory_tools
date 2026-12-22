@@ -30,7 +30,7 @@ class InventoryToolsMaterialRequest(MaterialRequest):
 
 	def update_item_rates(self):
 		"""
-		HASH: 9ee6ef4b0ea13593c95eee920815667073020ac2
+		HASH: 5968236b0e3683a51569e62c53afb8f4ba0c8b8d
 		REPO: https://github.com/frappe/erpnext/
 		PATH: erpnext/stock/doctype/material_request/material_request.py
 		METHOD: update_item_rates
@@ -38,6 +38,7 @@ class InventoryToolsMaterialRequest(MaterialRequest):
 		price_not_uom_dependent = frappe.get_value(
 			"Price List", self.buying_price_list, "price_not_uom_dependent"
 		)
+		precision = self.precision("amount", "items")
 		updated = False  # CUSTOM CODE
 		for item in self.items:
 			# CUSTOM CODE START
@@ -64,7 +65,7 @@ class InventoryToolsMaterialRequest(MaterialRequest):
 					{
 						"price_list_rate": rate,
 						"rate": rate,
-						"amount": flt(rate * item.qty, item.precision("amount")),
+						"amount": flt(rate * item.qty, precision),
 					}
 				)
 				updated = True

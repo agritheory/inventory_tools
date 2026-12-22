@@ -2,102 +2,59 @@ name: Pytest CI
 
 on:
   push:
-    branches:
-      - version-14
-      - version-15
+    branches: [version-15]
   pull_request:
+    branches: [version-15]
 
 permissions:
-  contents: write
-  checks: write
-  issues: write
+  contents: read
+  packages: read
   pull-requests: write
 
 jobs:
   tests:
     name: Server
     runs-on: ubuntu-24.04
-
+    container:
+      image: ghcr.io/agritheory/test_utils:v15-mariadb11
     services:
       mariadb:
-        image: mariadb:10.6.24
+        image: mariadb:11.8
         env:
-          MYSQL_ALLOW_EMPTY_PASSWORD: YES
-          MYSQL_ROOT_PASSWORD: 'admin'
-        ports:
-          - 3306:3306
-        options: --health-cmd="mysqladmin ping" --health-interval=5s --health-timeout=2s --health-retries=3
-
+          MARIADB_ROOT_PASSWORD: root
+        command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=20
+      redis:
+        image: redis:7
+        options: --health-cmd="redis-cli ping" --health-interval=5s --health-timeout=2s --health-retries=10
+    env:
+      BENCH_ROOT: /opt/bench
+      DB_HOST: mariadb
+      DB_PORT: "3306"
+      DB_ROOT_PASSWORD: root
+      FRAPPE_REDIS_CACHE: redis://redis:6379
+      FRAPPE_REDIS_QUEUE: redis://redis:6379
+      CYPRESS_INSTALL_BINARY: "0"
     steps:
-      - name: Clone
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 18
-          check-latest: true
-          cache: 'yarn'  # Replaces `Get yarn cache directory path` and `yarn-cache` steps
-
-      # Uncomment if running locally, remove after local testing (already available in github actions environment)
-      # - name: Install Yarn
-      #   run: npm install -g yarn
-
-      - name: Add to Hosts
-        run: echo "127.0.0.1 test_site" | sudo tee -a /etc/hosts
-
-      - name: Cache pip
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-${{ hashFiles('**/*requirements.txt', '**/pyproject.toml', '**/setup.py', '**/setup.cfg') }}
-          restore-keys: |
-            ${{ runner.os }}-pip-
-            ${{ runner.os }}-
-
-      # - name: Get yarn cache directory path
-      #   id: yarn-cache-dir-path
-      #   run: 'echo "::set-output name=dir::$(yarn cache dir)"'
-
-      # - uses: actions/cache@v3
-      #   id: yarn-cache
-      #   with:
-      #     path: ${{ steps.yarn-cache-dir-path.outputs.dir }}
-      #     key: ${{ runner.os }}-yarn-${{ hashFiles('**/yarn.lock') }}
-      #     restore-keys: |
-      #       ${{ runner.os }}-yarn-
-
-      - name: Install JS Dependencies
-        run: yarn --prefer-offline
-
-      - name: Install App Dependencies
-        run: bash ${{ github.workspace }}/.github/helper/install_dependencies.sh
-
-      - name: Install Bench Site and Apps
-        env:
-          MYSQL_HOST: 'localhost'
-          MYSQL_PWD: 'admin'
-        run: bash ${{ github.workspace }}/.github/helper/install.sh
-
-      - name: Install Test Fixtures
-        working-directory: /home/runner/frappe-bench
+      - name: Restore site
         run: |
-          bench execute 'inventory_tools.tests.setup.before_test'
+          /opt/bench/ci/prepare.sh
+          echo "127.0.0.1 test_site" >> /etc/hosts
+
+      - name: Install Inventory Tools
+        run: bash "$GITHUB_WORKSPACE/.github/helper/install_from_image.sh"
 
       - name: Run Tests
-        working-directory: /home/runner/frappe-bench
+        shell: bash
+        working-directory: /opt/bench/apps/inventory_tools
         run: |
-          source env/bin/activate
-          cd apps/inventory_tools
-          pytest --cov=inventory_tools --cov-report=xml --disable-warnings -s | tee pytest-coverage.txt
+          runuser -u frappe -- /opt/bench/env/bin/python -m pytest \
+            --cov=inventory_tools --cov-report=xml --disable-warnings -s | tee pytest-coverage.txt
 
       - name: Pytest coverage comment
         uses: MishaKav/pytest-coverage-comment@main
         with:
-          pytest-coverage-path: /home/runner/frappe-bench/apps/inventory_tools/pytest-coverage.txt
-          junitxml-path: /home/runner/frappe-bench/apps/inventory_tools/coverage.xml
+          pytest-coverage-path: /opt/bench/apps/inventory_tools/pytest-coverage.txt
+          pytest-xml-coverage-path: /opt/bench/apps/inventory_tools/coverage.xml
