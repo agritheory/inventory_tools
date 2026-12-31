@@ -31,7 +31,7 @@ def _assert_setup_bayberry_po_exists():
 def test_report_po_without_aggregation():
 	_assert_setup_bayberry_po_exists()
 	filters = frappe._dict(
-		{"end_date": getdate(), "price_list": "Bakery Wholesale", "company": "Ambrosia Pie Company"}
+		{"end_date": getdate(), "price_list": "Bakery Buying", "company": "Ambrosia Pie Company"}
 	)
 	columns, rows = execute_material_demand(filters)
 	assert len(rows) == 34
@@ -64,7 +64,7 @@ def test_report_po_without_aggregation():
 		if po.supplier == "Chelsea Fruit Co":
 			assert po.grand_total == flt(501.07, 2)
 		elif po.supplier == "Freedom Provisions":
-			assert po.grand_total == flt(375.89, 2)
+			assert po.grand_total == flt(439.89, 2)
 		elif po.supplier == "Credible Contract Baking":
 			continue  # subcontracting PO created by fixture, not this test
 		else:
@@ -75,7 +75,7 @@ def test_report_po_without_aggregation():
 @pytest.mark.order(18)
 def test_report_rfq_without_aggregation():
 	filters = frappe._dict(
-		{"end_date": getdate(), "price_list": "Bakery Wholesale", "company": "Ambrosia Pie Company"}
+		{"end_date": getdate(), "price_list": "Bakery Buying", "company": "Ambrosia Pie Company"}
 	)
 	columns, rows = execute_material_demand(filters)
 	assert len(rows) == 34
@@ -121,7 +121,7 @@ def test_report_rfq_without_aggregation():
 @pytest.mark.order(19)
 def test_report_item_based_without_aggregation():
 	filters = frappe._dict(
-		{"end_date": getdate(), "price_list": "Bakery Wholesale", "company": "Ambrosia Pie Company"}
+		{"end_date": getdate(), "price_list": "Bakery Buying", "company": "Ambrosia Pie Company"}
 	)
 	columns, rows = execute_material_demand(filters)
 	assert len(rows) == 34
@@ -149,7 +149,7 @@ def test_report_item_based_without_aggregation():
 		if po.supplier == "Chelsea Fruit Co":
 			assert po.grand_total == flt(501.07, 2)
 		elif po.supplier == "Freedom Provisions":
-			assert po.grand_total == flt(375.89, 2)
+			assert po.grand_total == flt(439.89, 2)
 		elif po.supplier in ("Southern Fruit Supply", "Credible Contract Baking"):
 			continue  # Southern Fruit Supply excluded by design; Credible Contract Baking is the subcontracting fixture PO
 		else:
@@ -181,7 +181,7 @@ def test_report_po_with_aggregation_and_no_aggregation_warehouse():
 	# Capture existing POs before test creates new ones
 	existing_pos = set(frappe.get_all("Purchase Order", pluck="name"))
 
-	filters = frappe._dict({"end_date": getdate(), "price_list": "Bakery Wholesale"})
+	filters = frappe._dict({"end_date": getdate(), "price_list": "Bakery Buying"})
 	columns, rows = execute_material_demand(filters)
 	assert len(rows) == 48
 	assert rows[1].get("supplier") == "Chelsea Fruit Co"
@@ -239,7 +239,7 @@ def test_report_po_with_aggregation_and_aggregation_warehouse():
 	# Capture existing POs before test creates new ones
 	existing_pos = set(frappe.get_all("Purchase Order", pluck="name"))
 
-	filters = frappe._dict({"end_date": getdate(), "price_list": "Bakery Wholesale"})
+	filters = frappe._dict({"end_date": getdate(), "price_list": "Bakery Buying"})
 	columns, rows = execute_material_demand(filters)
 	assert len(rows) == 48
 	assert rows[1].get("supplier") == "Chelsea Fruit Co"

@@ -2,27 +2,64 @@ name: Frappe CI - MariaDB
 
 on:
   push:
-    branches:
-      - version-14
-      - version-15
-      - version-16
+    branches: [version-16]
   pull_request:
+    branches: [version-16]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+permissions:
+  contents: read
+  packages: read
+  pull-requests: write
 
 jobs:
   tests:
-    uses: ./.github/workflows/_base-pytest.yml
-    permissions:
-      contents: write
-      checks: write
-      issues: write
-      pull-requests: write
-    with:
-      db: mariadb
-      job-name: Server
+    name: Server
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container:
+      image: ghcr.io/agritheory/test_utils:v16-mariadb11
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: root
+        command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=20
+      redis:
+        image: redis:7
+        options: --health-cmd="redis-cli ping" --health-interval=5s --health-timeout=2s --health-retries=10
+    env:
+      BENCH_ROOT: /opt/bench
+      DB_HOST: mariadb
+      DB_PORT: "3306"
+      DB_ROOT_PASSWORD: root
+      FRAPPE_REDIS_CACHE: redis://redis:6379
+      FRAPPE_REDIS_QUEUE: redis://redis:6379
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Restore site
+        run: |
+          /opt/bench/ci/prepare.sh
+          echo "127.0.0.1 test_site" >> /etc/hosts
+
+      - name: Install Inventory Tools
+        run: bash "$GITHUB_WORKSPACE/.github/helper/install_from_image.sh"
+
+      - name: Run Tests
+        shell: bash
+        working-directory: /opt/bench/apps/inventory_tools
+        run: |
+          runuser -u frappe -- /opt/bench/env/bin/python -m pytest \
+            --cov=inventory_tools --cov-report=xml --disable-warnings -s | tee pytest-coverage.txt
+
+      - name: Pytest coverage comment
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: MishaKav/pytest-coverage-comment@main
+        with:
+          pytest-coverage-path: /opt/bench/apps/inventory_tools/pytest-coverage.txt
+          pytest-xml-coverage-path: /opt/bench/apps/inventory_tools/coverage.xml

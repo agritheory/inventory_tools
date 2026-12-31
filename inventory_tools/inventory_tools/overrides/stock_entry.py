@@ -19,7 +19,7 @@ from inventory_tools.inventory_tools.doctype.workstation_operating_cost.workstat
 class InventoryToolsStockEntry(StockEntry):
 	def check_if_operations_completed(self):
 		"""
-		HASH: 4dd9f0b25545a034ae3cc2012dc5a1049449c5b7
+		HASH: 3eb2a9435466b6b12667f37d0ef8318ba4f0ca35
 		REPO: https://github.com/frappe/erpnext/
 		PATH: erpnext/stock/doctype/stock_entry/stock_entry.py
 		METHOD: check_if_operations_completed
@@ -38,14 +38,15 @@ class InventoryToolsStockEntry(StockEntry):
 			self.fg_completed_qty
 		)  # quantity manufactured and being entered in stock entry for this JC
 		already_produced = flt(prod_order.produced_qty)  # quantity already manufactured for WO
-		total_completed_qty = jc_qty + already_produced
+		total_completed_qty = jc_qty + already_produced + flt(prod_order.process_loss_qty)
 
 		wo_to_man_qty = flt(prod_order.qty)
-		allowed_qty = wo_to_man_qty * (
-			1 + allowance_percentage / 100
+		allowed_qty = prod_order.target_qty + (
+			wo_to_man_qty * allowance_percentage / 100
 		)  # amount to be manufactured on the WO including the overallowance amount
 
-		if total_completed_qty > allowed_qty:
+		precision = self.precision("fg_completed_qty")
+		if flt(total_completed_qty, precision) > flt(allowed_qty, precision):
 			work_order_link = frappe.utils.get_link_to_form("Work Order", self.work_order)
 			frappe.throw(
 				_(
@@ -61,7 +62,7 @@ class InventoryToolsStockEntry(StockEntry):
 
 	def validate_finished_goods(self):
 		"""
-		HASH: 4dd9f0b25545a034ae3cc2012dc5a1049449c5b7
+		HASH: 3eb2a9435466b6b12667f37d0ef8318ba4f0ca35
 		REPO: https://github.com/frappe/erpnext/
 		PATH: erpnext/stock/doctype/stock_entry/stock_entry.py
 		METHOD: validate_finished_goods
@@ -127,7 +128,7 @@ class InventoryToolsStockEntry(StockEntry):
 
 	def get_pending_raw_materials(self, backflush_based_on=None):
 		"""
-		HASH: 4dd9f0b25545a034ae3cc2012dc5a1049449c5b7
+		HASH: 3eb2a9435466b6b12667f37d0ef8318ba4f0ca35
 		REPO: https://github.com/frappe/erpnext/
 		PATH: erpnext/stock/doctype/stock_entry/stock_entry.py
 		METHOD: get_pending_raw_materials
@@ -141,18 +142,26 @@ class InventoryToolsStockEntry(StockEntry):
 		max_qty = flt(self.pro_doc.qty)
 
 		allow_overproduction = False
-		overproduction_percentage = get_allowance_percentage(self.company, self.bom_no)
+		overproduction_percentage = get_allowance_percentage(self.company, self.bom_no)  # CUSTOM CODE
+
+		transfer_extra_materials_percentage = flt(
+			frappe.db.get_single_value("Manufacturing Settings", "transfer_extra_materials_percentage")
+		)
 
 		to_transfer_qty = flt(self.pro_doc.material_transferred_for_manufacturing) + flt(
 			self.fg_completed_qty
 		)
-		transfer_limit_qty = max_qty + ((max_qty * overproduction_percentage) / 100)
+		transfer_limit_qty = self.pro_doc.target_qty + ((max_qty * overproduction_percentage) / 100)
+		if transfer_extra_materials_percentage:
+			transfer_limit_qty = self.pro_doc.target_qty + (
+				(max_qty * transfer_extra_materials_percentage) / 100
+			)
 
 		if transfer_limit_qty >= to_transfer_qty:
 			allow_overproduction = True
 
 		for item, item_details in item_dict.items():
-			pending_to_issue = flt(item_details.required_qty) - flt(item_details.transferred_qty)
+			pending_to_issue = flt(item_details.target_required_qty) - flt(item_details.transferred_qty)
 			desire_to_transfer = flt(self.fg_completed_qty) * flt(item_details.required_qty) / max_qty
 
 			if (
@@ -183,7 +192,7 @@ class InventoryToolsStockEntry(StockEntry):
 	@frappe.whitelist()
 	def get_items(self):
 		"""
-		HASH: 4dd9f0b25545a034ae3cc2012dc5a1049449c5b7
+		HASH: 3eb2a9435466b6b12667f37d0ef8318ba4f0ca35
 		REPO: https://github.com/frappe/erpnext/
 		PATH: erpnext/stock/doctype/stock_entry/stock_entry.py
 		METHOD: get_items
@@ -200,15 +209,8 @@ class InventoryToolsStockEntry(StockEntry):
 
 		# Add non stock items cost in the additional cost
 		stock_entry.additional_costs = []
-		company_account = frappe.db.get_value(
-			"Company",
-			work_order.company,
-			["expenses_included_in_valuation", "default_operating_cost_account"],
-			as_dict=1,
-		)
-
-		expense_account = (
-			company_account.default_operating_cost_account or company_account.expenses_included_in_valuation
+		expense_account = frappe.db.get_value(
+			"Company", work_order.company, "default_operating_cost_account"
 		)
 		add_non_stock_items_cost(stock_entry, work_order, expense_account)
 		add_operations_cost(stock_entry, work_order, expense_account)
@@ -228,6 +230,15 @@ class InventoryToolsStockEntry(StockEntry):
 			return
 
 		super().validate_qi_submission(row)
+
+	def validate_qi_rejection(self, row):
+		# ERPNext treats a missing Quality Inspection as rejected, quarantined items are inspected later
+		settings = frappe.get_doc("Inventory Tools Settings", self.company)
+
+		if settings.enable_quarantine_workflow and not row.quality_inspection:
+			return
+
+		super().validate_qi_rejection(row)
 
 	def validate_inspection(self):
 		validate_inspection_with_company_scope(self)

@@ -2,31 +2,25 @@
 # For license information, please see license.txt
 
 import frappe
+from erpnext.manufacturing.doctype.production_plan.work_order_quantities import (
+	ProductionPlanWorkOrderQuantities,
+)
 from erpnext.manufacturing.doctype.work_order.work_order import (
-	OverProductionError,
 	StockOverProductionError,
 	WorkOrder,
+	get_operation_qty,
+	get_operation_target_qty,
 )
 from erpnext.manufacturing.doctype.work_order.work_order import (
 	make_stock_entry as _make_stock_entry,
 )
 from frappe import _
-from frappe.utils import cint, flt, get_link_to_form, getdate
+from frappe.utils import flt, get_link_to_form, getdate
 
 
 class InventoryToolsWorkOrder(WorkOrder):
 	def onload(self):
-		"""
-		HASH: 4dd9f0b25545a034ae3cc2012dc5a1049449c5b7
-		REPO: https://github.com/frappe/erpnext/
-		PATH: erpnext/manufacturing/doctype/work_order/work_order.py
-		METHOD: onload
-		"""
-
-		ms = frappe.get_doc("Manufacturing Settings")
-		self.set_onload("allow_editing_items", ms.allow_editing_of_items_and_quantities_in_work_order)
-		self.set_onload("material_consumption", ms.material_consumption)
-		self.set_onload("backflush_raw_materials_based_on", ms.backflush_raw_materials_based_on)
+		super().onload()
 		self.set_onload("overproduction_percentage", get_allowance_percentage(self.company, self.bom_no))
 
 	def validate(self):
@@ -114,7 +108,7 @@ class InventoryToolsWorkOrder(WorkOrder):
 
 	def update_work_order_qty(self):
 		"""
-		HASH: 4dd9f0b25545a034ae3cc2012dc5a1049449c5b7
+		HASH: 3eb2a9435466b6b12667f37d0ef8318ba4f0ca35
 		REPO: https://github.com/frappe/erpnext/
 		PATH: erpnext/manufacturing/doctype/work_order/work_order.py
 		METHOD: update_work_order_qty
@@ -123,11 +117,22 @@ class InventoryToolsWorkOrder(WorkOrder):
 		based on Stock Entry
 		"""
 
-		allowance_percentage = get_allowance_percentage(self.company, self.bom_no)
+		if self.track_semi_finished_goods:
+			return
+
+		# Lock the plan row before any Work Order quantity update takes a row lock.
+		self.set_process_loss_qty()
+		# CUSTOM CODE START
+		overproduction_percentage = get_allowance_percentage(self.company, self.bom_no)
+		# CUSTOM CODE END
+		transfer_extra_percentage = flt(
+			frappe.db.get_single_value("Manufacturing Settings", "transfer_extra_materials_percentage")
+		)
 
 		for purpose, fieldname in (
 			("Manufacture", "produced_qty"),
 			("Material Transfer for Manufacture", "material_transferred_for_manufacturing"),
+			("Material Transfer for Manufacture", "additional_transferred_qty"),
 		):
 			if (
 				purpose == "Material Transfer for Manufacture"
@@ -136,107 +141,78 @@ class InventoryToolsWorkOrder(WorkOrder):
 			):
 				continue
 
-			qty = self.get_transferred_or_manufactured_qty(purpose)
+			qty = self.get_transferred_or_manufactured_qty(purpose, fieldname)
 
-			completed_qty = self.qty + (allowance_percentage / 100 * self.qty)
-			if qty > completed_qty:
+			allowance_percentage = overproduction_percentage
+			if purpose == "Material Transfer for Manufacture":
+				allowance_percentage = transfer_extra_percentage or overproduction_percentage
+
+			completed_qty = self.target_qty + (allowance_percentage / 100 * self.qty)
+			qty_to_validate = qty + flt(self.process_loss_qty) if purpose == "Manufacture" else qty
+			precision = self.precision(fieldname)
+			if flt(qty_to_validate, precision) > flt(completed_qty, precision):
 				frappe.throw(
 					_("{0} ({1}) cannot be greater than planned quantity ({2}) in Work Order {3}").format(
-						self.meta.get_label(fieldname), qty, completed_qty, self.name
+						_("Manufactured Qty (including Process Loss)")
+						if purpose == "Manufacture"
+						else _(self.meta.get_label(fieldname)),
+						flt(qty_to_validate, precision),
+						completed_qty,
+						self.name,
 					),
 					StockOverProductionError,
 				)
 
+			if purpose == "Manufacture":
+				self.validate_produced_qty_covers_disassembly(qty, precision)
+
 			self.db_set(fieldname, qty)
-			self.set_process_loss_qty()
+			if purpose == "Manufacture" and self.production_plan:
+				ProductionPlanWorkOrderQuantities(self.production_plan).validate_work_order(
+					self, process_loss_qty=self.process_loss_qty
+				)
 
 			from erpnext.selling.doctype.sales_order.sales_order import update_produced_qty_in_so_item
 
 			if self.sales_order and self.sales_order_item and not self.production_plan_sub_assembly_item:
 				update_produced_qty_in_so_item(self.sales_order, self.sales_order_item)
 
+		self.update_work_order_qty_in_sales_orders()
+
 		if self.production_plan:
+			self.set_produced_qty_for_sub_assembly_item()
 			self.update_production_plan_status()
 
-	def update_operation_status(self):
+		if self.additional_transferred_qty:
+			self.validate_additional_transferred_qty()
+
+	def update_operation_status(self, operation_id=None):
 		"""
-		HASH: 4dd9f0b25545a034ae3cc2012dc5a1049449c5b7
+		HASH: 3eb2a9435466b6b12667f37d0ef8318ba4f0ca35
 		REPO: https://github.com/frappe/erpnext/
 		PATH: erpnext/manufacturing/doctype/work_order/work_order.py
 		METHOD: update_operation_status
 		"""
 
-		allowance_percentage = get_allowance_percentage(self.company, self.bom_no)
-		max_allowed_qty_for_wo = flt(self.qty) + (allowance_percentage / 100 * flt(self.qty))
+		allowance_percentage = get_allowance_percentage(self.company, self.bom_no)  # CUSTOM CODE
 
 		for d in self.get("operations"):
 			precision = d.precision("completed_qty")
+			operation_qty = get_operation_qty(self, d)
+			max_allowed_qty_for_wo = operation_qty + (allowance_percentage / 100 * operation_qty)
 			qty = flt(flt(d.completed_qty, precision) + flt(d.process_loss_qty, precision), precision)
+			operation_target_qty = get_operation_target_qty(self, d)
 
-			if not qty:
+			if not qty and operation_target_qty:
 				d.status = "Pending"
-			elif qty < flt(self.qty, precision):
+			elif qty < operation_target_qty:
 				d.status = "Work in Progress"
-			elif qty == flt(self.qty, precision):
+			elif qty == flt(operation_qty, precision):
 				d.status = "Completed"
-			elif qty <= flt(max_allowed_qty_for_wo, precision):
+			elif qty <= flt(max_allowed_qty_for_wo, precision) or d.name != operation_id:
 				d.status = "Completed"
 			else:
 				frappe.throw(_("Completed Qty cannot be greater than 'Qty to Manufacture'"))
-
-	def validate_qty(self):
-		"""
-		HASH: 4dd9f0b25545a034ae3cc2012dc5a1049449c5b7
-		REPO: https://github.com/frappe/erpnext/
-		PATH: erpnext/manufacturing/doctype/work_order/work_order.py
-		METHOD: validate_qty
-		"""
-
-		if not self.qty > 0:
-			frappe.throw(_("Quantity to Manufacture must be greater than 0."))
-
-		if (
-			self.stock_uom
-			and frappe.get_cached_value("UOM", self.stock_uom, "must_be_whole_number")
-			and abs(cint(self.qty) - flt(self.qty, self.precision("qty"))) > 0.0000001
-		):
-			frappe.throw(
-				_(
-					"Qty To Manufacture ({0}) cannot be a fraction for the UOM {2}. To allow this, disable '{1}' in the UOM {2}."
-				).format(
-					flt(self.qty, self.precision("qty")),
-					frappe.bold(_("Must be Whole Number")),
-					frappe.bold(self.stock_uom),
-				),
-			)
-
-		if (
-			self.production_plan
-			and self.production_plan_item
-			and not self.production_plan_sub_assembly_item
-		):
-			qty_dict = frappe.db.get_value(
-				"Production Plan Item", self.production_plan_item, ["planned_qty", "ordered_qty"], as_dict=1
-			)
-
-			if not qty_dict:
-				return
-
-			allowance_qty = (
-				get_allowance_percentage(self.company, self.bom_no) / 100 * qty_dict.get("planned_qty", 0)
-			)
-
-			max_qty = qty_dict.get("planned_qty", 0) + allowance_qty - qty_dict.get("ordered_qty", 0)
-
-			if not max_qty > 0:
-				frappe.throw(
-					_("Cannot produce more item for {0}").format(self.production_item), OverProductionError
-				)
-			elif self.qty > max_qty:
-				frappe.throw(
-					_("Cannot produce more than {0} items for {1}").format(max_qty, self.production_item),
-					OverProductionError,
-				)
 
 
 @frappe.whitelist()
@@ -476,8 +452,22 @@ def add_to_existing_purchase_order(wo_name, po_name):
 
 
 @frappe.whitelist()
-def make_stock_entry(work_order_id, purpose, qty=None):
-	se = _make_stock_entry(work_order_id, purpose, qty)
+def make_stock_entry(
+	work_order_id: str,
+	purpose: str,
+	qty: float | None = None,
+	target_warehouse: str | None = None,
+	is_additional_transfer_entry: bool = False,
+	source_stock_entry: str | None = None,
+):
+	se = _make_stock_entry(
+		work_order_id,
+		purpose,
+		qty,
+		target_warehouse=target_warehouse,
+		is_additional_transfer_entry=is_additional_transfer_entry,
+		source_stock_entry=source_stock_entry,
+	)
 	settings = frappe.get_doc("Inventory Tools Settings", {"company": se.get("company")})
 	if not (settings and settings.enable_work_order_subcontracting):
 		return se

@@ -161,7 +161,7 @@ def get_operating_costs_by_operation(
 							)
 						)
 		else:
-			account = frappe.db.get_value("Company", ws.company, "expenses_included_in_valuation")
+			account = frappe.db.get_value("Company", ws.company, "default_operating_cost_account")
 			cost_per_unit = (ws.hour_rate * hours) / flt(work_order.qty)
 			operating_costs.append(
 				frappe._dict(

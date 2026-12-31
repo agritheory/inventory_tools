@@ -225,7 +225,7 @@ def get_workstation_capacity(workstation):
 
 	try:
 		workstation_doc = frappe.get_doc("Workstation", workstation)
-		return workstation_doc.hour_rate_consumable or workstation_doc.hour_rate_labour or 1
+		return workstation_doc.production_capacity or 1
 	except Exception as e:
 		frappe.log_error(f"Error getting workstation capacity: {str(e)}")
 		return 1

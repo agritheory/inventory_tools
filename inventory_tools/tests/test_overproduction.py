@@ -141,7 +141,7 @@ def test_validate_job_card():
 	)
 	jc.delete()
 	start_time = (
-		frappe.get_value("Job Card Time Log", {"docstatus": 1}, "MAX(to_time) AS to_time")
+		frappe.get_value("Job Card Time Log", {"docstatus": 1}, [{"MAX": "to_time", "as": "to_time"}])
 		or get_datetime()
 	)
 	job_card = create_job_card(work_order, work_order.operations[0].as_dict(), auto_create=True)

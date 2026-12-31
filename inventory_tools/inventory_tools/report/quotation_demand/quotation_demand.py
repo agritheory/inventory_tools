@@ -59,7 +59,7 @@ def get_data(filters):
 			r.draft_so = frappe.db.get_value(
 				"Sales Order Item",
 				{"quotation_item": r.quotation_item, "docstatus": 0},
-				"sum(qty) as qty",
+				[{"SUM": "qty", "as": "qty"}],
 			)
 			r.draft_so = f'<span style="color: red">{r.draft_so}</span>' if r.draft_so else None
 			output.append({**r, "indent": 1})

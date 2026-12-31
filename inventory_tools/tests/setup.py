@@ -204,6 +204,7 @@ def create_customers(settings):
 
 def setup_manufacturing_settings(settings):
 	mfg_settings = frappe.get_doc("Manufacturing Settings", "Manufacturing Settings")
+	mfg_settings.enable_operations_and_job_cards = 1
 	mfg_settings.material_consumption = 1
 	mfg_settings.default_wip_warehouse = "Kitchen - APC"
 	mfg_settings.default_fg_warehouse = "Refrigerated Display - APC"
@@ -227,6 +228,7 @@ def setup_manufacturing_settings(settings):
 		wip.currency = "USD"
 		wip.report_type = "Balance Sheet"
 		wip.root_type = "Asset"
+		wip.account_type = "Stock"
 		wip.save()
 		frappe.set_value("Warehouse", "Kitchen - APC", "account", wip.name)
 
@@ -966,6 +968,8 @@ def create_production_plan(settings, prod_plan_from_doc):
 	pp.posting_date = settings.day
 	pp.company = settings.company
 	pp.combine_sub_items = 1
+	# enabled by default in v16, it omits the materials of the In House Pie Crust row added below
+	pp.skip_available_sub_assembly_item = 0
 	pp.sub_assembly_warehouse = "Storeroom - APC"
 	if prod_plan_from_doc == "Sales Order":
 		pp.get_items_from = "Sales Order"

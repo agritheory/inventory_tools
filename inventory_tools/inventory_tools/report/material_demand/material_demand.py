@@ -184,12 +184,12 @@ def get_data(filters):
 		output.append({"supplier": supplier, "indent": 0})
 		for r in rows:
 			r.total_demand = total_demand[r.item_code]
-			r.supplier_price = get_item_price(filters, r)
-			r.supplier_price = fmt_money(r.get("supplier_price"), 2, r.get("currency")).replace(" ", "")
+			r.supplier_rate = get_item_price(filters, r)
+			r.supplier_price = fmt_money(r.supplier_rate, 2, r.get("currency")).replace(" ", "")
 			r.draft_po = frappe.db.get_value(
 				"Purchase Order Item",
 				{"material_request_item": r.material_request_item, "docstatus": 0},
-				"sum(qty) as qty",
+				[{"SUM": "qty", "as": "qty"}],
 			)
 			r.draft_po = f'<span style="color: red">{r.draft_po}</span>' if r.draft_po else None
 			output.append({**r, "indent": 1})
@@ -346,7 +346,8 @@ def create_pos(company, filters, rows):
 						"schedule_date": max(getdate(), getdate(row.get("schedule_date"))),
 						"company": row.get("company"),
 						"qty": row.get("qty"),
-						"rate": row.get("supplier_price"),
+						# supplier_price is formatted for display and may contain a currency symbol
+						"rate": row.get("supplier_rate"),
 						"uom": row.get("uom"),
 						"material_request": row.get("material_request"),
 						"material_request_item": row.get("material_request_item"),
