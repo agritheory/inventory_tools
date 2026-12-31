@@ -1,6 +1,6 @@
 [project]
 name = "inventory_tools"
-version = "16.0.0"
+version = "16.0.1"
 description = "Inventory Tools for ERPNext"
 readme = "README.md"
 requires-python = ">=3.14,<3.15"
