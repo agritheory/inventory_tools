@@ -15,7 +15,7 @@ from inventory_tools.inventory_tools.overrides.inspection import (
 class InventoryToolsPurchaseReceipt(PurchaseReceipt):
 	def validate_with_previous_doc(self):
 		"""
-		HASH: 9daabfca8a3dc4d940d02bf218cfd02605dbde0f
+		HASH: 3eb2a9435466b6b12667f37d0ef8318ba4f0ca35
 		REPO: https://github.com/frappe/erpnext/
 		PATH: erpnext/stock/doctype/purchase_receipt/purchase_receipt.py
 		METHOD: validate_with_previous_doc
@@ -40,9 +40,7 @@ class InventoryToolsPurchaseReceipt(PurchaseReceipt):
 		super(PurchaseReceipt, self).validate_with_previous_doc(config)
 
 		if (
-			cint(frappe.db.get_single_value("Buying Settings", "maintain_same_rate"))
-			and not self.is_return
-			and not self.is_internal_supplier
+			cint(frappe.db.get_single_value("Buying Settings", "maintain_same_rate")) and not self.is_return
 		):
 			self.validate_rate_with_reference_doc(
 				[["Purchase Order", "purchase_order", "purchase_order_item"]]
@@ -63,6 +61,15 @@ class InventoryToolsPurchaseReceipt(PurchaseReceipt):
 			return
 
 		super().validate_qi_submission(row)
+
+	def validate_qi_rejection(self, row):
+		# ERPNext treats a missing Quality Inspection as rejected, quarantined items are inspected later
+		settings = frappe.get_doc("Inventory Tools Settings", self.company)
+
+		if settings.enable_quarantine_workflow and not row.quality_inspection:
+			return
+
+		super().validate_qi_rejection(row)
 
 	def validate_inspection(self):
 		validate_inspection_with_company_scope(self)

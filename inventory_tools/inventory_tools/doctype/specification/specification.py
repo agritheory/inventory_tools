@@ -110,6 +110,9 @@ class Specification(Document):
 
 
 def convert_to_epoch(date):
+	if not date:
+		return  # get_datetime would use the current time
+
 	tzname = time.tzname if isinstance(time.tzname, (int, str)) else time.tzname[0]
 
 	try:
@@ -120,7 +123,7 @@ def convert_to_epoch(date):
 
 	d = datetime.datetime.now(tz)  # or some other local date
 	utc_offset = d.utcoffset()
-	if utc_offset:
+	if utc_offset is not None:
 		utc_offset_seconds = utc_offset.total_seconds()
 		offset_d = (
 			get_datetime(date) - datetime.timedelta(hours=12, seconds=int(utc_offset_seconds))

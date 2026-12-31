@@ -25,6 +25,15 @@ class InventoryToolsSubcontractingReceipt(SubcontractingReceipt):
 			return
 		super().validate_qi_submission(row)
 
+	def validate_qi_rejection(self, row):
+		# ERPNext treats a missing Quality Inspection as rejected, quarantined items are inspected later
+		settings = frappe.get_doc("Inventory Tools Settings", self.company)
+
+		if settings.enable_quarantine_workflow and not row.quality_inspection:
+			return
+
+		super().validate_qi_rejection(row)
+
 	def validate_inspection(self):
 		validate_inspection_with_company_scope(self)
 

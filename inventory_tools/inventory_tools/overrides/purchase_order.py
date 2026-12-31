@@ -5,7 +5,6 @@ import json
 import types
 
 import frappe
-from erpnext import get_default_cost_center
 from erpnext.accounts.doctype.sales_invoice.sales_invoice import (
 	make_inter_company_purchase_invoice,
 )
@@ -14,13 +13,11 @@ from erpnext.buying.doctype.purchase_order.purchase_order import (
 	make_purchase_invoice,
 	make_purchase_receipt,
 )
-from erpnext.controllers.accounts_controller import (
-	get_default_taxes_and_charges,
-	force_item_fields,
-)
-from erpnext.stock.doctype.item.item import get_uom_conv_factor
+from erpnext.controllers.accounts_controller import get_default_taxes_and_charges
+from erpnext.stock.get_item_details import get_item_details as _get_item_details
 from erpnext.stock.utils import validate_disabled_warehouse, validate_warehouse_company
 from frappe import _, throw
+from frappe.model.document import Document
 
 
 def _bypass(*args, **kwargs):
@@ -30,7 +27,7 @@ def _bypass(*args, **kwargs):
 class InventoryToolsPurchaseOrder(PurchaseOrder):
 	def validate_with_previous_doc(self):
 		"""
-		HASH: 8f811728d97293744bb35f6a3bdba889708127c5
+		HASH: 3eb2a9435466b6b12667f37d0ef8318ba4f0ca35
 		REPO: https://github.com/frappe/erpnext/
 		PATH: erpnext/buying/doctype/purchase_order/purchase_order.py
 		METHOD: validate_with_previous_doc
@@ -50,6 +47,7 @@ class InventoryToolsPurchaseOrder(PurchaseOrder):
 					["conversion_factor", "="],
 				],
 				"is_child_table": True,
+				"allow_duplicate_prev_row_id": True,
 			},
 			"Material Request": {
 				"ref_dn_field": "material_request",
@@ -59,6 +57,7 @@ class InventoryToolsPurchaseOrder(PurchaseOrder):
 				"ref_dn_field": "material_request_item",
 				"compare_fields": [["project", "="], ["item_code", "="]],
 				"is_child_table": True,
+				"allow_duplicate_prev_row_id": True,
 			},
 		}
 		if self.multi_company_purchase_order:
@@ -112,127 +111,8 @@ class InventoryToolsPurchaseOrder(PurchaseOrder):
 				)
 
 	def set_missing_item_details(self, for_validate=False):
-		"""
-		HASH: baa6d2bcdca633d60bfb596fc76df5cc5ab8b8fd
-		REPO: https://github.com/frappe/erpnext/
-		PATH: erpnext/controllers/accounts_controller.py
-		METHOD: set_missing_item_details
-		"""
-		from erpnext.stock.doctype.serial_no.serial_no import get_serial_nos
-
-		if hasattr(self, "items"):
-			parent_dict = {}
-			for fieldname in self.meta.get_valid_columns():
-				parent_dict[fieldname] = self.get(fieldname)
-
-			if self.doctype in ["Quotation", "Sales Order", "Delivery Note", "Sales Invoice"]:
-				document_type = f"{self.doctype} Item"
-				parent_dict.update({"document_type": document_type})
-
-			# party_name field used for customer in quotation
-			if (
-				self.doctype == "Quotation"
-				and self.quotation_to == "Customer"
-				and parent_dict.get("party_name")
-			):
-				parent_dict.update({"customer": parent_dict.get("party_name")})
-
-			self.pricing_rules = []
-
-			for item in self.get("items"):
-				if item.get("item_code"):
-					args = parent_dict.copy()
-					args.update(item.as_dict())
-
-					args["doctype"] = self.doctype
-					args["name"] = self.name
-					args["child_doctype"] = item.doctype
-					args["child_docname"] = item.name
-					args["ignore_pricing_rule"] = (
-						self.ignore_pricing_rule if hasattr(self, "ignore_pricing_rule") else 0
-					)
-
-					if not args.get("transaction_date"):
-						args["transaction_date"] = args.get("posting_date")
-
-					if self.get("is_subcontracted"):
-						args["is_subcontracted"] = self.is_subcontracted
-
-					# CUSTOM CODE START (uses overridden function defined below)
-					ret = get_item_details(args, self, for_validate=for_validate, overwrite_warehouse=False)
-					# CUSTOM CODE END
-					for fieldname, value in ret.items():
-						if item.meta.get_field(fieldname) and value is not None:
-							if (
-								item.get(fieldname) is None
-								or fieldname in force_item_fields
-								or (fieldname in ["serial_no", "batch_no"] and item.get("use_serial_batch_fields"))
-							):
-								item.set(fieldname, value)
-
-							elif fieldname in ["cost_center", "conversion_factor"] and not item.get(fieldname):
-								item.set(fieldname, value)
-							elif fieldname == "item_tax_rate" and not (
-								self.get("is_return") and self.get("return_against")
-							):
-								item.set(fieldname, value)
-							elif fieldname == "serial_no":
-								# Ensure that serial numbers are matched against Stock UOM
-								item_conversion_factor = item.get("conversion_factor") or 1.0
-								item_qty = abs(item.get("qty")) * item_conversion_factor
-
-								if item_qty != len(get_serial_nos(item.get("serial_no"))):
-									item.set(fieldname, value)
-
-							elif (
-								ret.get("pricing_rule_removed")
-								and value is not None
-								and fieldname
-								in [
-									"discount_percentage",
-									"discount_amount",
-									"rate",
-									"margin_rate_or_amount",
-									"margin_type",
-									"remove_free_item",
-								]
-							):
-								# reset pricing rule fields if pricing_rule_removed
-								item.set(fieldname, value)
-
-					if self.doctype in ["Purchase Invoice", "Sales Invoice"] and item.meta.get_field(
-						"is_fixed_asset"
-					):
-						item.set("is_fixed_asset", ret.get("is_fixed_asset", 0))
-
-					# Double check for cost center
-					# Items add via promotional scheme may not have cost center set
-					if hasattr(item, "cost_center") and not item.get("cost_center"):
-						item.set(
-							"cost_center",
-							self.get("cost_center") or get_default_cost_center(self.company),
-						)
-
-					if ret.get("pricing_rules"):
-						self.apply_pricing_rule_on_items(item, ret)
-						self.set_pricing_rule_details(item, ret)
-				else:
-					# Transactions line item without item code
-
-					uom = item.get("uom")
-					stock_uom = item.get("stock_uom")
-					if bool(uom) != bool(stock_uom):  # xor
-						item.stock_uom = item.uom = uom or stock_uom
-
-					# UOM cannot be zero so substitute as 1
-					item.conversion_factor = (
-						get_uom_conv_factor(item.get("uom"), item.get("stock_uom"))
-						or item.get("conversion_factor")
-						or 1
-					)
-
-			if self.doctype == "Purchase Invoice":
-				self.set_expense_account(for_validate)
+		use_custom_item_validation()
+		super().set_missing_item_details(for_validate)
 
 
 @frappe.whitelist()
@@ -350,37 +230,36 @@ def make_sales_invoices(docname: str, rows: list | str) -> None:
 		pi.save()
 
 
-@frappe.whitelist()
-def get_item_details(args, doc=None, for_validate=False, overwrite_warehouse=True):
-	"""
-	HASH: d47f3cc1014db0f395aab21c6632458e85cb27ff
-	REPO: https://github.com/frappe/erpnext/
-	PATH: erpnext/stock/get_item_details.py
-	METHOD: get_item_details
-	"""
-
+def use_custom_item_validation():
+	"""Allow stock items on subcontracted purchases when Work Order Subcontracting is enabled"""
 	import erpnext.stock.get_item_details
 
 	erpnext.stock.get_item_details.validate_item_details = validate_item_details
-	out = erpnext.stock.get_item_details.get_item_details(
-		args, doc, for_validate, overwrite_warehouse
-	)
-	return out
 
 
 @frappe.whitelist()
-def validate_item_details(args, item):
+def get_item_details(
+	ctx: str | dict | Document,
+	doc: Document | str | dict | None = None,
+	for_validate: bool | None = False,
+	overwrite_warehouse: bool = True,
+):
+	use_custom_item_validation()
+	return _get_item_details(ctx, doc, for_validate, overwrite_warehouse)
+
+
+def validate_item_details(ctx, item):
 	"""
-	HASH: af21bca2318089bfee543fdf2180e9d55c7f2833
+	HASH: 3eb2a9435466b6b12667f37d0ef8318ba4f0ca35
 	REPO: https://github.com/frappe/erpnext/
 	PATH: erpnext/stock/get_item_details.py
 	METHOD: validate_item_details
 	"""
 
-	if not args.company:
+	if not ctx.company:
 		throw(_("Please specify Company"))
 
-	settings = frappe.get_doc("Inventory Tools Settings", {"company": args.company})
+	settings = frappe.get_doc("Inventory Tools Settings", {"company": ctx.company})
 
 	from erpnext.stock.doctype.item.item import validate_end_of_life
 
@@ -391,12 +270,15 @@ def validate_item_details(args, item):
 
 		throw(_(msg), title=_("Template Item Selected"))
 
-	elif args.transaction_type == "buying" and args.doctype != "Material Request":
-		if not (settings and settings.enable_work_order_subcontracting):
-			if args.get("is_subcontracted"):
-				if args.get("is_old_subcontracting_flow"):
-					if item.is_sub_contracted_item != 1:
-						throw(_("Item {0} must be a Sub-contracted Item").format(item.name))
-				else:
-					if item.is_stock_item:
-						throw(_("Item {0} must be a Non-Stock Item").format(item.name))
+	elif ctx.doctype != "Material Request":
+		# CUSTOM CODE START
+		if ctx.transaction_type == "buying" and settings and settings.enable_work_order_subcontracting:
+			return
+		# CUSTOM CODE END
+		if ctx.is_subcontracted:
+			if ctx.is_old_subcontracting_flow:
+				if item.is_sub_contracted_item != 1:
+					throw(_("Item {0} must be a Sub-contracted Item").format(item.name))
+			else:
+				if item.is_stock_item:
+					throw(_("Item {0} must be a Non-Stock Item").format(item.name))

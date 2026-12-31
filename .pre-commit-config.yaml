@@ -45,7 +45,7 @@ repos:
         additional_dependencies: ['flake8-bugbear']
 
   - repo: https://github.com/agritheory/test_utils
-    rev: v1.25.1
+    rev: v1.31.2
     hooks:
       - id: update_pre_commit_config
       - id: validate_frappe_project
@@ -60,7 +60,7 @@ repos:
       - id: validate_patches
         args: ['--app', 'inventory_tools']
       - id: track_overrides
-        args: ['--directory', '.', '--app', 'inventory_tools', '--base-branch', 'version-15']
+        args: ['--directory', '.', '--app', 'inventory_tools', '--base-branch', 'version-16']
       - id: check_code_duplication
         args: ['--max-clones', '60', '--max-percentage', '5.0']
       - id: static_analysis

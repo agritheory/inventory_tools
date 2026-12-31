@@ -10,7 +10,7 @@ from frappe.utils import cint
 class InventoryToolsSalesOrder(SalesOrder):
 	def validate_with_previous_doc(self):
 		"""
-		HASH: bc7f884ae12dccd443ff9a409708f7c95dae4b98
+		HASH: 3eb2a9435466b6b12667f37d0ef8318ba4f0ca35
 		REPO: https://github.com/frappe/erpnext
 		PATH: erpnext/selling/doctype/sales_order/sales_order.py
 		METHOD: validate_with_previous_doc
@@ -22,7 +22,7 @@ class InventoryToolsSalesOrder(SalesOrder):
 
 	def validate_warehouse(self):
 		"""
-		HASH: 04e28f95564e1579e25b25f87214a5916a069b87
+		HASH: 3eb2a9435466b6b12667f37d0ef8318ba4f0ca35
 		REPO: https://github.com/frappe/erpnext
 		PATH: erpnext/selling/doctype/sales_order/sales_order.py
 		METHOD: validate_warehouse

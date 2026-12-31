@@ -26,6 +26,7 @@ frappe.query_reports['Material Demand'] = {
 			label: __('Price List'),
 			fieldtype: 'Link',
 			options: 'Price List',
+			get_query: () => ({ filters: { buying: 1, enabled: 1 } }),
 		},
 	],
 	get_datatable_options(options) {

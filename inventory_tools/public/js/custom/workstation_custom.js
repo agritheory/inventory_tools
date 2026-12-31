@@ -51,15 +51,6 @@ function set_item_query(frm) {
 }
 
 function set_read_only(frm) {
-	if (frm.doc.workstation_operating_cost && frm.doc.workstation_operating_cost.length > 0) {
-		frm.set_df_property('hour_rate_labour', 'read_only', 1)
-		frm.set_df_property('hour_rate_electricity', 'read_only', 1)
-		frm.set_df_property('hour_rate_consumable', 'read_only', 1)
-		frm.set_df_property('hour_rate_rent', 'read_only', 1)
-	} else {
-		frm.set_df_property('hour_rate_labour', 'read_only', 0)
-		frm.set_df_property('hour_rate_electricity', 'read_only', 0)
-		frm.set_df_property('hour_rate_consumable', 'read_only', 0)
-		frm.set_df_property('hour_rate_rent', 'read_only', 0)
-	}
+	const has_operating_costs = frm.doc.workstation_operating_cost && frm.doc.workstation_operating_cost.length > 0
+	frm.set_df_property('workstation_costs', 'read_only', has_operating_costs ? 1 : 0)
 }

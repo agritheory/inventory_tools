@@ -4,6 +4,8 @@
 """Company-scoped quality inspection requirements via Item Default."""
 
 import frappe
+from erpnext.controllers.stock_controller import is_inspection_exempt_secondary_row
+from erpnext.stock.doctype.quality_inspection.quality_inspection import validate_qi_reference
 
 
 INSPECTION_FIELDNAMES = (
@@ -66,6 +68,7 @@ def validate_inspection_with_company_scope(doc) -> None:
 		return
 
 	for row in doc.get("items") or []:
+		validate_qi_reference(doc, row)
 		qi_required = False
 		if inspection_required_fieldname and get_inspection_required(
 			row.item_code, doc.company, inspection_required_fieldname
@@ -76,7 +79,7 @@ def validate_inspection_with_company_scope(doc) -> None:
 				row.item_code, doc.company, "inspection_required_before_manufacture"
 			)
 
-		if row.get("is_scrap_item"):
+		if is_inspection_exempt_secondary_row(doc, row):
 			continue
 
 		if qi_required:

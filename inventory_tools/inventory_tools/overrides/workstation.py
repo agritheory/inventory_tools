@@ -6,13 +6,28 @@ import datetime
 import frappe
 from erpnext.manufacturing.doctype.workstation.workstation import Workstation
 from frappe.desk.reportview import execute
-from frappe.utils.data import comma_and, flt, get_time, time_diff_in_hours, getdate
+from frappe.utils.data import comma_and, flt, get_time, getdate, time_diff_in_hours, to_timedelta
+
+
+def working_hours_overlap(row, other):
+	"""Compare two working hour rows, where an end at or before the start is on the next day"""
+	day = datetime.timedelta(days=1)
+	start, end = to_timedelta(row.start_time), to_timedelta(row.end_time)
+	other_start, other_end = to_timedelta(other.start_time), to_timedelta(other.end_time)
+	if end <= start:
+		end += day
+	if other_end <= other_start:
+		other_end += day
+	# shifts repeat daily, so also compare with the previous and next day
+	return any(
+		start < other_end + offset and end > other_start + offset for offset in (-day, day * 0, day)
+	)
 
 
 class InventoryToolsWorkstation(Workstation):
 	def validate_working_hours(self, row):
 		"""
-		HASH: 9771ed4c572510ec51586606f9d57ab6459717f1
+		HASH: 3eb2a9435466b6b12667f37d0ef8318ba4f0ca35
 		REPO: https://github.com/frappe/erpnext/
 		PATH: erpnext/manufacturing/doctype/workstation/workstation.py
 		METHOD: validate_working_hours
@@ -29,7 +44,7 @@ class InventoryToolsWorkstation(Workstation):
 
 	def set_total_working_hours(self):
 		"""
-		HASH: 9771ed4c572510ec51586606f9d57ab6459717f1
+		HASH: 3eb2a9435466b6b12667f37d0ef8318ba4f0ca35
 		REPO: https://github.com/frappe/erpnext/
 		PATH: erpnext/manufacturing/doctype/workstation/workstation.py
 		METHOD: set_total_working_hours
@@ -47,26 +62,27 @@ class InventoryToolsWorkstation(Workstation):
 					row.hours = flt(time_diff_in_hours(end_time, start_time), row.precision("hours"))
 				else:
 					row.hours = flt(time_diff_in_hours(row.end_time, row.start_time), row.precision("hours"))
-				self.total_working_hours += row.hours
+				if row.enabled:
+					self.total_working_hours += row.hours
 
 	def validate_overlap_for_operation_timings(self):
 		"""
-		HASH: 9771ed4c572510ec51586606f9d57ab6459717f1
+		HASH: 3eb2a9435466b6b12667f37d0ef8318ba4f0ca35
 		REPO: https://github.com/frappe/erpnext/
 		PATH: erpnext/manufacturing/doctype/workstation/workstation.py
 		METHOD: validate_overlap_for_operation_timings
 		"""
 		for d in self.get("working_hours"):
-			existing = frappe.db.sql_list(
-				"""select idx from `tabWorkstation Working Hour`
-				where parent = %s and name != %s
-					and (
-						(start_time between %s and %s) or
-						(end_time between %s and %s) or
-						(%s between start_time and end_time))
-				""",
-				(self.name, d.name, d.start_time, d.end_time, d.start_time, d.end_time, d.start_time),
-			)
+			if not d.enabled:
+				continue
+
+			# CUSTOM CODE START (ERPNext does not allow shifts past midnight)
+			existing = [
+				other.idx
+				for other in self.get("working_hours")
+				if other.name != d.name and other.enabled and working_hours_overlap(d, other)
+			]
+			# CUSTOM CODE END
 
 			if existing:
 				frappe.msgprint(
@@ -75,7 +91,7 @@ class InventoryToolsWorkstation(Workstation):
 
 	def set_hour_rate(self):
 		"""
-		HASH: 9771ed4c572510ec51586606f9d57ab6459717f1
+		HASH: 3eb2a9435466b6b12667f37d0ef8318ba4f0ca35
 		REPO: https://github.com/frappe/erpnext/
 		PATH: erpnext/manufacturing/doctype/workstation/workstation.py
 		METHOD: set_hour_rate
@@ -87,12 +103,7 @@ class InventoryToolsWorkstation(Workstation):
 					net_hour_rate += row.qty
 			self.hour_rate = net_hour_rate
 		else:
-			self.hour_rate = (
-				flt(self.hour_rate_labour)
-				+ flt(self.hour_rate_electricity)
-				+ flt(self.hour_rate_consumable)
-				+ flt(self.hour_rate_rent)
-			)
+			super().set_hour_rate()
 
 
 """

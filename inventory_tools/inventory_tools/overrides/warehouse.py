@@ -47,7 +47,7 @@ def update_warehouse_path(doc, method=None) -> None:
 @frappe.whitelist()
 def warehouse_query(doctype, txt, searchfield, start, page_len, filters):
 	"""
-	HASH: 74220430e537c40ca6b0af1dffe0412f23ef8c99
+	HASH: 3eb2a9435466b6b12667f37d0ef8318ba4f0ca35
 	REPO: https://github.com/frappe/erpnext/
 	PATH: erpnext/controllers/queries.py
 	METHOD: warehouse_query
