@@ -6,6 +6,7 @@ from erpnext.manufacturing.doctype.production_plan.work_order_quantities import 
 	ProductionPlanWorkOrderQuantities,
 )
 from erpnext.manufacturing.doctype.work_order.work_order import (
+	OverProductionError,
 	StockOverProductionError,
 	WorkOrder,
 	get_operation_qty,
@@ -16,6 +17,58 @@ from erpnext.manufacturing.doctype.work_order.work_order import (
 )
 from frappe import _
 from frappe.utils import flt, get_link_to_form, getdate
+
+
+class InventoryToolsWorkOrderQuantities(ProductionPlanWorkOrderQuantities):
+	"""Validates plan quantities with the BOM or company overproduction allowance"""
+
+	def validate_work_order(self, work_order, *, process_loss_qty=0):
+		"""
+		HASH: 3eb2a9435466b6b12667f37d0ef8318ba4f0ca35
+		REPO: https://github.com/frappe/erpnext/
+		PATH: erpnext/manufacturing/doctype/production_plan/work_order_quantities.py
+		METHOD: validate_work_order
+		"""
+		from erpnext.manufacturing.doctype.production_plan.production_plan import (
+			round_up_to_whole_unit,
+		)
+
+		row = self.lock_plan_row(work_order)
+
+		committed = self.get_committed_quantities(
+			exclude_work_order=work_order.name,
+			reference_field=row.reference_field,
+			reference_name=row.name,
+			for_update=True,
+		)[row.reference_field].get(row.name, 0)
+		allowance = get_allowance_percentage(work_order.company, work_order.bom_no)  # CUSTOM CODE
+		precision = work_order.precision("qty")
+		maximum_qty = flt(
+			round_up_to_whole_unit(row.order_qty * (1 + allowance / 100) - committed, row.stock_uom),
+			precision,
+		)
+		# the stored status, as the one on the document is not trusted before submit
+		is_closed = frappe.db.get_value("Work Order", work_order.name, "status") == "Closed"
+		committed_qty = flt(
+			self._get_committed_qty(
+				work_order, process_loss_qty, row.process_loss_percentage, is_closed=is_closed
+			),
+			precision,
+		)
+		if committed_qty > maximum_qty:
+			frappe.throw(
+				_(
+					"Row {0} in {1} {2}: Work Order quantity after process loss {3} exceeds the remaining allowed quantity {4}."
+				).format(
+					row.idx,
+					_(row.doctype),
+					get_link_to_form("Production Plan", self.production_plan),
+					committed_qty,
+					max(0, maximum_qty),
+				),
+				OverProductionError,
+				title=_("Production Plan Quantity Exceeded"),
+			)
 
 
 class InventoryToolsWorkOrder(WorkOrder):
@@ -106,6 +159,39 @@ class InventoryToolsWorkOrder(WorkOrder):
 			return
 		return super().create_job_card()
 
+	def before_submit(self):
+		"""
+		HASH: 3eb2a9435466b6b12667f37d0ef8318ba4f0ca35
+		REPO: https://github.com/frappe/erpnext/
+		PATH: erpnext/manufacturing/doctype/work_order/work_order.py
+		METHOD: before_submit
+		"""
+		if self.production_plan:
+			InventoryToolsWorkOrderQuantities(self.production_plan).validate_work_order(self)
+		self.create_serial_no_batch_no()
+
+	def set_process_loss_qty(self):
+		"""
+		HASH: 3eb2a9435466b6b12667f37d0ef8318ba4f0ca35
+		REPO: https://github.com/frappe/erpnext/
+		PATH: erpnext/manufacturing/doctype/work_order/work_order.py
+		METHOD: set_process_loss_qty
+		"""
+		quantities = None
+		if self.docstatus == 1 and self.production_plan:
+			quantities = InventoryToolsWorkOrderQuantities(self.production_plan)
+			quantities.lock_plan_row(self)
+
+		process_loss_qty = self._process_loss_qty()
+		if quantities:
+			previous_loss_qty = frappe.db.get_value(
+				"Work Order", self.name, "process_loss_qty", for_update=True
+			)
+			if process_loss_qty < flt(previous_loss_qty):
+				# Replacement Work Orders may have consumed the recorded loss.
+				quantities.validate_work_order(self, process_loss_qty=process_loss_qty)
+		self.db_set("process_loss_qty", process_loss_qty)
+
 	def update_work_order_qty(self):
 		"""
 		HASH: 3eb2a9435466b6b12667f37d0ef8318ba4f0ca35
@@ -168,7 +254,7 @@ class InventoryToolsWorkOrder(WorkOrder):
 
 			self.db_set(fieldname, qty)
 			if purpose == "Manufacture" and self.production_plan:
-				ProductionPlanWorkOrderQuantities(self.production_plan).validate_work_order(
+				InventoryToolsWorkOrderQuantities(self.production_plan).validate_work_order(
 					self, process_loss_qty=self.process_loss_qty
 				)
 
