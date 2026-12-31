@@ -4,7 +4,7 @@ For license information, please see license.txt-->
 # Inventory Tools Documentation
 
 <div class="byline">
-  Rohan Bansal, Devarsh Bhatt, coleandreoli, IshwaryaM1030, Heather Kusmierz, Tyler Matteson, and Francisco Roldán 2026-11-12
+  Rohan Bansal, Devarsh Bhatt, coleandreoli, IshwaryaM1030, Heather Kusmierz, Tyler Matteson, and Francisco Roldán 2026-12-05
 </div>
 
 
@@ -30,6 +30,14 @@ target containers
 - **[UOM Category curation](./uom_category_curation.md)**: overview and bulk enable/disable helpers on **UOM Category** for Units of Measure that appear only on conversion factors for that category versus Item, transactional, and cross-category usage
 - **[Warehouse Location Optimization](./warehouse_location_optimization.md)**: ranks items by stock movement activity and suggests nearer leaf bins for default warehouse and Putaway Rules, using Warehouse Plan distance and physical Slot Capacity
 - **[Undeclared UOM](./undeclared_uom.md)**: a report that finds transaction lines whose UOM is not on the Item's conversion table, surfacing unsafe identity conversions (for example 1 Kilometer posted as 1 Pound)
+- **[Disabled Items in BOMs](./disabled_items_in_bom.md)**: a report that finds BOMs that have a raw material item that is marked as disabled
+- **[Disabled Items with Stock](./disabled_items_with_stock.md)**: a report that finds disabled Items with actual, reserved, ordered, or planned quantities in a Warehouse
+- **[Stock in Disabled Warehouses](./stock_in_disabled_warehouses.md)**: a report that finds Items with actual, reserved, ordered, or planned quantities in a disabled Warehouse
+- **[Disabled Warehouses in BOMs](./disabled_warehouses_in_boms.md)**: a report that finds BOMs that have a disabled source Warehouse in the raw materials table
+- **[Disabled UOMs in BOMs](./disabled_uoms_in_boms.md)**: a report that finds BOMs that use a disabled UOM for the production Item or a raw material
+- **[Disabled UOMs on Enabled Items](./disabled_uoms_on_enabled_items.md)**: a report that finds enabled Items that use a disabled UOM
+- **[Disabled Default Warehouses on Enabled Items](./disabled_default_warehouses_on_enabled_items.md)**: a report that finds enabled Items that have a disabled default Warehouse for a Company
+
 
 ## Configuration
 Any feature in Inventory Tools may be toggled on or off via the Inventory Tools Settings document. The only exceptions are the **Material Demand** and **Undeclared UOM** reports, which are generally available upon installation of the app. There may be one settings document for each company in ERPNext to enable features on a per-company basis. Follow the links above for further details around feature-specific configuration.
