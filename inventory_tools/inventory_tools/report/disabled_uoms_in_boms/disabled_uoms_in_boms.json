@@ -1,0 +1,23 @@
+{
+	"add_total_row": 0,
+	"add_translate_data": 0,
+	"columns": [],
+	"disabled": 0,
+	"doctype": "Report",
+	"filters": [],
+	"is_standard": "Yes",
+	"modified": "2026-12-21 22:32:25.707994",
+	"module": "Inventory Tools",
+	"name": "Disabled UOMs in BOMs",
+	"ref_doctype": "Stock Entry",
+	"report_name": "Disabled UOMs in BOMs",
+	"report_type": "Script Report",
+	"roles": [
+		{
+			"role": "Stock Manager"
+		},
+		{
+			"role": "Manufacturing Manager"
+		}
+	]
+}
