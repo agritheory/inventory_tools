@@ -6,7 +6,22 @@ import datetime
 import frappe
 from erpnext.manufacturing.doctype.workstation.workstation import Workstation
 from frappe.desk.reportview import execute
-from frappe.utils.data import comma_and, flt, get_time, time_diff_in_hours, getdate
+from frappe.utils.data import comma_and, flt, get_time, getdate, time_diff_in_hours, to_timedelta
+
+
+def working_hours_overlap(row, other):
+	"""Compare two working hour rows, where an end at or before the start is on the next day"""
+	day = datetime.timedelta(days=1)
+	start, end = to_timedelta(row.start_time), to_timedelta(row.end_time)
+	other_start, other_end = to_timedelta(other.start_time), to_timedelta(other.end_time)
+	if end <= start:
+		end += day
+	if other_end <= other_start:
+		other_end += day
+	# shifts repeat daily, so also compare with the previous and next day
+	return any(
+		start < other_end + offset and end > other_start + offset for offset in (-day, day * 0, day)
+	)
 
 
 class InventoryToolsWorkstation(Workstation):
@@ -61,19 +76,13 @@ class InventoryToolsWorkstation(Workstation):
 			if not d.enabled:
 				continue
 
-			wh = frappe.qb.DocType("Workstation Working Hour")
-			existing = (
-				frappe.qb.from_(wh)
-				.select(wh.idx)
-				.where(
-					(wh.parent == self.name)
-					& (wh.name != d.name)
-					& (wh.enabled == 1)
-					& (wh.start_time < d.end_time)
-					& (wh.end_time > d.start_time)
-				)
-				.run(pluck=True)
-			)
+			# CUSTOM CODE START (ERPNext does not allow shifts past midnight)
+			existing = [
+				other.idx
+				for other in self.get("working_hours")
+				if other.name != d.name and other.enabled and working_hours_overlap(d, other)
+			]
+			# CUSTOM CODE END
 
 			if existing:
 				frappe.msgprint(

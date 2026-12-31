@@ -4,7 +4,12 @@
 
 import frappe
 from frappe import _
-from erpnext.manufacturing.doctype.production_plan.production_plan import ProductionPlan
+from frappe.utils import flt
+from erpnext.manufacturing.doctype.production_plan.production_plan import (
+	ProductionPlan,
+	get_qty_before_process_loss,
+	round_up_to_whole_unit,
+)
 from erpnext.manufacturing.doctype.production_plan.work_order_quantities import (
 	ProductionPlanWorkOrderQuantities,
 )
@@ -71,7 +76,17 @@ class InventoryToolsProductionPlan(ProductionPlan):
 					"Inventory Tools Settings", self.company, "enable_work_order_subcontracting"
 				):
 					continue
-				pending[row.name] = max(0, order_qty - committed.get(row.name, 0))
+				# same calculation as get_pending_quantities, rounded so no fraction is left to order
+				remaining_qty = get_qty_before_process_loss(
+					row.qty, row.process_loss_percentage, uom=None
+				) - committed.get(row.name, 0)
+				pending[row.name] = max(
+					0,
+					flt(
+						round_up_to_whole_unit(remaining_qty, row.stock_uom),
+						frappe.get_precision("Work Order", "qty"),
+					),
+				)
 				# CUSTOM CODE END
 
 			if row.type_of_manufacturing == "Material Request":

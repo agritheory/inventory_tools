@@ -5,11 +5,12 @@ import json
 from itertools import groupby
 
 import frappe
+from erpnext.setup.utils import get_exchange_rate
 from erpnext.stock.doctype.item.item import get_last_purchase_details
 from erpnext.stock.get_item_details import get_price_list_rate_for
 from frappe.query_builder import DocType
 from frappe.query_builder.functions import Coalesce
-from frappe.utils.data import fmt_money, getdate
+from frappe.utils.data import flt, fmt_money, getdate
 
 
 def execute(filters=None):
@@ -147,6 +148,8 @@ def get_data(filters):
 			MaterialRequestItem.item_name,
 			MaterialRequestItem.qty,
 			MaterialRequestItem.uom,
+			MaterialRequestItem.stock_uom,
+			MaterialRequestItem.conversion_factor,
 			MaterialRequestItem.warehouse,
 			Company.default_currency.as_("currency"),
 			MaterialRequestItem.rate.as_("supplier_price"),
@@ -197,14 +200,42 @@ def get_data(filters):
 
 
 def get_item_price(filters, r):
+	"""Price for one unit of the requested UOM, in the currency of the requesting company"""
 	if filters.price_list:
 		args = frappe._dict(
-			{"price_list": filters.price_list, "uom": r.uom, "supplier": r.supplier, "qty": r.total_demand}
+			{
+				"price_list": filters.price_list,
+				"uom": r.uom,
+				"stock_uom": r.stock_uom,
+				"conversion_factor": r.conversion_factor,
+				"supplier": r.supplier,
+				"qty": r.total_demand,
+			}
 		)
-		return get_price_list_rate_for(args, r.item_code)
+		rate = get_price_list_rate_for(args, r.item_code)
+		price_list_currency = frappe.get_cached_value("Price List", filters.price_list, "currency")
+		if rate and price_list_currency != r.currency:
+			rate *= flt(get_exchange_rate(price_list_currency, r.currency, getdate(), "for_buying"))
+		return rate
 	else:
-		details = get_last_purchase_details(r.item_code, None, conversion_rate=1.0)
+		details = get_last_purchase_details(
+			r.item_code, None, conversion_rate=1.0, conversion_factor=r.conversion_factor
+		)
 		return details.get("rate")
+
+
+def convert_to_order_currency(rate, currency, po):
+	"""Convert a rate from the requesting company's currency to the Purchase Order's currency"""
+	if not rate or not currency or currency == po.currency:
+		return rate
+	exchange_rate = get_exchange_rate(po.currency, currency, po.transaction_date, "for_buying")
+	if not exchange_rate:
+		frappe.throw(
+			frappe._("Exchange Rate from {0} to {1} is required to create the Purchase Order").format(
+				po.currency, currency
+			)
+		)
+	return flt(rate) / exchange_rate
 
 
 @frappe.whitelist()
@@ -329,6 +360,7 @@ def create_pos(company, filters, rows):
 				po.company = settings.purchase_order_aggregation_company
 			else:
 				po.company = requesting_company
+			po.set_missing_values()  # sets the currency used to convert the rates
 			for row in supplier_rows:
 				if not row.get("item_code"):
 					continue
@@ -347,7 +379,7 @@ def create_pos(company, filters, rows):
 						"company": row.get("company"),
 						"qty": row.get("qty"),
 						# supplier_price is formatted for display and may contain a currency symbol
-						"rate": row.get("supplier_rate"),
+						"rate": convert_to_order_currency(row.get("supplier_rate"), row.get("currency"), po),
 						"uom": row.get("uom"),
 						"material_request": row.get("material_request"),
 						"material_request_item": row.get("material_request_item"),

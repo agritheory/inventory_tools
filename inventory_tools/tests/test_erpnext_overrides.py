@@ -3,17 +3,11 @@
 
 import frappe
 import pytest
-from frappe.handler import execute_cmd
 
 
 def call_overridden_method(method, **kwargs):
-	"""Call a whitelisted method the way the desk does, so override_whitelisted_methods applies"""
-	form_dict = frappe.local.form_dict
-	frappe.local.form_dict = frappe._dict(kwargs)
-	try:
-		return execute_cmd(method)
-	finally:
-		frappe.local.form_dict = form_dict
+	"""Call the method that override_whitelisted_methods resolves to, as a desk request would"""
+	return frappe.call(frappe.override_whitelisted_method(method), **kwargs)
 
 
 @pytest.mark.order(130)
@@ -72,3 +66,31 @@ def test_workstation_hour_rate_without_operating_costs():
 	workstation.append("workstation_costs", {"operating_cost": 12.5})
 	workstation.set_hour_rate()
 	assert workstation.hour_rate == 12.5
+
+
+@pytest.mark.order(154)
+@pytest.mark.parametrize(
+	"first_shift, second_shift, overlaps",
+	[
+		(("22:00:00", "06:00:00"), ("20:00:00", "23:00:00"), True),
+		(("22:00:00", "06:00:00"), ("05:00:00", "13:00:00"), True),
+		(("22:00:00", "06:00:00"), ("21:00:00", "02:00:00"), True),
+		(("22:00:00", "06:00:00"), ("06:00:00", "22:00:00"), False),
+		(("06:00:00", "14:00:00"), ("13:00:00", "20:00:00"), True),
+		(("06:00:00", "14:00:00"), ("14:00:00", "22:00:00"), False),
+	],
+)
+def test_overlapping_shifts_show_warning(first_shift, second_shift, overlaps):
+	"""The bakery runs night shifts, so the overlap warning has to work for shifts past midnight."""
+	workstation = frappe.get_doc("Workstation", "Baking Station")
+	for start_time, end_time in (first_shift, second_shift):
+		workstation.append(
+			"working_hours", {"start_time": start_time, "end_time": end_time, "enabled": 1}
+		)
+	frappe.clear_messages()
+	workstation.save()
+	warnings = [row.message for row in frappe.get_message_log() if "May overlap" in row.message]
+	assert len(warnings) == (2 if overlaps else 0)
+
+	workstation.working_hours = []
+	workstation.save()

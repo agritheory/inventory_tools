@@ -110,6 +110,9 @@ class Specification(Document):
 
 
 def convert_to_epoch(date):
+	if not date:
+		return  # get_datetime would use the current time
+
 	tzname = time.tzname if isinstance(time.tzname, (int, str)) else time.tzname[0]
 
 	try:

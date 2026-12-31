@@ -55,7 +55,7 @@ class InventoryToolsJobCard(JobCard):
 
 		# don't validate mfg qty so partial consumption can take place
 		# PATCH: use manufacturing settings overproduction percentage to allow overproduction on Job Card
-		allowed_qty = self.get_qty_with_overproduction(self.for_quantity)
+		allowed_qty = flt(self.for_quantity) * (1 + self.overproduction_percentage / 100)
 		if self.for_quantity and self.total_completed_qty > allowed_qty:
 			total_completed_qty = frappe.bold(frappe._("Total Completed Qty"))
 			qty_to_manufacture = frappe.bold(frappe._("Qty to Manufacture"))

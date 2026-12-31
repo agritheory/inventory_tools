@@ -6,6 +6,7 @@ import pytest
 from frappe.utils import flt, getdate
 
 from inventory_tools.inventory_tools.report.material_demand.material_demand import (
+	create_pos,
 	execute as execute_material_demand,
 )
 
@@ -279,3 +280,105 @@ def test_report_po_with_aggregation_and_aggregation_warehouse():
 		else:
 			raise AssertionError(f"Unexpected supplier {po.supplier} in new POs")
 		frappe.delete_doc("Purchase Order", po.name)
+
+
+@pytest.mark.order(150)
+def test_po_rate_uses_requested_uom():
+	"""Butter costs $4.50 per Pound, so a request for 5 Boxes of 12 Pounds is ordered at $54.00 per Box."""
+	company = "Ambrosia Pie Company"
+	butter = frappe.get_doc("Item", "Butter")
+	butter.append("uoms", {"uom": "Box", "conversion_factor": 12})
+	butter.save()
+
+	material_request = frappe.new_doc("Material Request")
+	material_request.company = company
+	material_request.material_request_type = "Purchase"
+	material_request.schedule_date = getdate()
+	material_request.append(
+		"items",
+		{
+			"item_code": "Butter",
+			"qty": 5,
+			"uom": "Box",
+			"schedule_date": getdate(),
+			"warehouse": "Refrigerator - APC",
+		},
+	)
+	material_request.save()
+	material_request.submit()
+
+	last_purchase = frappe.new_doc("Purchase Order")
+	last_purchase.company = company
+	last_purchase.supplier = "Freedom Provisions"
+	last_purchase.schedule_date = getdate()
+	last_purchase.append(
+		"items", {"item_code": "Butter", "qty": 10, "rate": 4, "warehouse": "Refrigerator - APC"}
+	)
+	last_purchase.save()
+	last_purchase.submit()
+
+	for price_list, rate in (("Bakery Buying", 54), (None, 48)):
+		filters = frappe._dict({"end_date": getdate(), "price_list": price_list, "company": company})
+		columns, rows = execute_material_demand(filters)
+		selected_rows = [
+			row
+			for row in rows
+			if row.get("material_request") == material_request.name
+			and row.get("supplier") == "Freedom Provisions"
+		]
+		assert len(selected_rows) == 1
+		assert selected_rows[0].get("supplier_price") == f"${rate}.00"
+
+		existing_pos = set(frappe.get_all("Purchase Order", pluck="name"))
+		create_pos(company, filters, frappe.as_json(selected_rows))
+		new_pos = set(frappe.get_all("Purchase Order", pluck="name")) - existing_pos
+		assert len(new_pos) == 1
+		po = frappe.get_doc("Purchase Order", new_pos.pop())
+		assert po.items[0].uom == "Box"
+		assert po.items[0].conversion_factor == 12
+		assert po.items[0].rate == rate
+		assert po.items[0].amount == rate * 5
+		po.delete()
+
+	last_purchase.cancel()
+	material_request.cancel()
+	butter.reload()
+	butter.uoms = [row for row in butter.uoms if row.uom != "Box"]
+	butter.save()
+
+
+@pytest.mark.order(151)
+def test_po_rate_converts_price_list_currency():
+	"""With a price list in euros at 1.20 dollars each, Butter at 4.50 is ordered at $5.40 per Pound."""
+	company = "Ambrosia Pie Company"
+	currency = frappe.db.get_value("Price List", "Bakery Buying", "currency")
+	exchange = frappe.new_doc("Currency Exchange")
+	exchange.date = getdate()
+	exchange.from_currency = "EUR"
+	exchange.to_currency = "USD"
+	exchange.exchange_rate = 1.2
+	exchange.for_buying = 1
+	exchange.save()
+	frappe.db.set_value("Price List", "Bakery Buying", "currency", "EUR")
+
+	filters = frappe._dict({"end_date": getdate(), "price_list": "Bakery Buying", "company": company})
+	columns, rows = execute_material_demand(filters)
+	selected_rows = [
+		row
+		for row in rows
+		if row.get("item_code") == "Butter" and row.get("supplier") == "Freedom Provisions"
+	]
+	assert len(selected_rows) == 1
+	assert selected_rows[0].get("supplier_price") == "$5.40"
+
+	existing_pos = set(frappe.get_all("Purchase Order", pluck="name"))
+	create_pos(company, filters, frappe.as_json(selected_rows))
+	new_pos = set(frappe.get_all("Purchase Order", pluck="name")) - existing_pos
+	assert len(new_pos) == 1
+	po = frappe.get_doc("Purchase Order", new_pos.pop())
+	assert po.currency == "USD"
+	assert po.items[0].rate == 5.4
+
+	po.delete()
+	frappe.db.set_value("Price List", "Bakery Buying", "currency", currency)
+	exchange.delete()

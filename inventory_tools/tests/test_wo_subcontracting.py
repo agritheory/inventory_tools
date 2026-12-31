@@ -232,3 +232,40 @@ def test_purchase_invoice_paid_qty_tracking():
 	assert remaining_row is not None, f"{ITEM} should still appear with outstanding qty"
 	assert remaining_row.paid_qty == to_pay_qty
 	assert remaining_row.qty - remaining_row.paid_qty == total_qty - to_pay_qty
+
+
+@pytest.mark.order(152)
+def test_fully_ordered_plan_creates_no_more_work_orders():
+	"""
+	11 good Pie Crusts with 10% planned loss need 13 from the subcontractor. Once that Work Order exists,
+	creating Work Orders from the plan again has nothing left to order.
+	"""
+	plan = frappe.copy_doc(frappe.get_doc("Production Plan", {"company": COMPANY, "docstatus": 1}))
+	plan.get_items_from = ""
+	plan.sales_orders = []
+	plan.mr_items = []
+	plan.po_items = plan.po_items[:1]
+	plan.po_items[0].sales_order = None
+	plan.po_items[0].sales_order_item = None
+	plan.sub_assembly_items = [
+		row for row in plan.sub_assembly_items if row.type_of_manufacturing == "Subcontract"
+	]
+	assert len(plan.sub_assembly_items) == 1
+	plan.sub_assembly_items[0].qty = 11
+	plan.sub_assembly_items[0].process_loss_percentage = 10
+	plan.save()
+	plan.submit()
+
+	plan.make_work_order()
+	work_orders = frappe.get_all(
+		"Work Order", {"production_plan": plan.name}, ["name", "production_item", "qty"]
+	)
+	assert [row.qty for row in work_orders if row.production_item == ITEM] == [13]
+
+	plan.make_work_order()
+	assert frappe.db.count("Work Order", {"production_plan": plan.name}) == len(work_orders)
+
+	for row in work_orders:
+		frappe.delete_doc("Work Order", row.name)
+	plan.reload()
+	plan.cancel()

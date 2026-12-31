@@ -212,3 +212,20 @@ def test_delete_of_specification_value():
 		)
 		== 1
 	)  # all colors in baked goods items from fixtures
+
+
+@pytest.mark.order(153)
+def test_blank_date_has_no_specification_value():
+	"""A pie without an End of Life must not be found by date, and gets a value once the date is set."""
+	filters = {"reference_doctype": "Item", "reference_name": "Double Plum Pie", "attribute": "EOL"}
+	frappe.db.delete("Specification Value", filters)
+	pie = frappe.get_doc("Item", "Double Plum Pie")
+	end_of_life = pie.end_of_life
+
+	pie.end_of_life = None
+	pie.save()
+	assert not frappe.db.exists("Specification Value", filters)
+
+	pie.end_of_life = end_of_life
+	pie.save()
+	assert frappe.db.count("Specification Value", filters) == 1
